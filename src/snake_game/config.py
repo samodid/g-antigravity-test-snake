@@ -10,6 +10,7 @@ DEFAULT_INITIAL_LENGTH = 3
 DEFAULT_TICK_RATE_HZ = 8.0
 DEFAULT_FOOD_COUNT = 10
 DEFAULT_POISON_SLOW_SECONDS = 5.0
+DEFAULT_AI_MISTAKE_RATE = 0.3
 
 
 @dataclasses.dataclass(frozen=True)
@@ -25,6 +26,8 @@ class GameConfig:
             between player and AI snakes when both are active).
         poison_slow_seconds: Duration a snake moves at half speed after eating
             an opponent's food point.
+        ai_mistake_rate: Probability (0.0 to 1.0) that the AI picks a
+            suboptimal safe move instead of the best path to its food.
         scoring: Score calculation rules applied independently to each snake.
     """
 
@@ -34,6 +37,7 @@ class GameConfig:
     tick_rate_hz: float = DEFAULT_TICK_RATE_HZ
     food_count: int = DEFAULT_FOOD_COUNT
     poison_slow_seconds: float = DEFAULT_POISON_SLOW_SECONDS
+    ai_mistake_rate: float = DEFAULT_AI_MISTAKE_RATE
     scoring: scoring.ScoreConfig = dataclasses.field(
         default_factory=scoring.ScoreConfig
     )
@@ -42,8 +46,8 @@ class GameConfig:
         """Validate configuration invariants.
 
         Raises:
-            ValueError: If any dimension, length, rate, count, or duration is
-                invalid.
+            ValueError: If any dimension, length, rate, count, duration, or
+                probability is invalid.
         """
         if self.board_width < 4 or self.board_height < 4:
             raise ValueError("Board dimensions must be at least 4x4.")
@@ -57,3 +61,5 @@ class GameConfig:
             raise ValueError("food_count must be at least 1.")
         if self.poison_slow_seconds < 0:
             raise ValueError("poison_slow_seconds cannot be negative.")
+        if not 0.0 <= self.ai_mistake_rate <= 1.0:
+            raise ValueError("ai_mistake_rate must be between 0.0 and 1.0.")

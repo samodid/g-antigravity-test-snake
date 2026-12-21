@@ -55,6 +55,12 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(poison_slow_seconds=-0.5)
 
+    def test_invalid_ai_mistake_rate_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            config.GameConfig(ai_mistake_rate=-0.1)
+        with self.assertRaises(ValueError):
+            config.GameConfig(ai_mistake_rate=1.1)
+
 
 class SnakeGameTest(unittest.TestCase):
     """Tests for SnakeGame simulation and loop behavior."""
@@ -441,6 +447,7 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=8,
                 initial_length=2,
                 food_count=2,
+                ai_mistake_rate=0.0,
             ),
             rng=random.Random(0),
         )
@@ -481,6 +488,7 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=8,
                 initial_length=2,
                 food_count=2,
+                ai_mistake_rate=0.0,
             ),
             rng=random.Random(0),
         )
@@ -584,6 +592,7 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=10,
                 initial_length=2,
                 food_count=2,
+                ai_mistake_rate=0.0,
             ),
             rng=random.Random(0),
         )
@@ -651,6 +660,38 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(len(state.snake.body), 1)
         self.assertEqual(state.snake.head, poison)
         self.assertEqual(state.player_slow_remaining, 5.0)
+
+    def test_ai_snake_makes_mistakes_when_enabled(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=8,
+                board_height=8,
+                initial_length=2,
+                food_count=2,
+                ai_mistake_rate=1.0,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=8,
+            board_height=8,
+            snake=models.Snake(
+                body=(models.Position(0, 0), models.Position(0, 1)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(4, 4), models.Position(5, 4)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(7, 7)}),
+            ai_foods=frozenset({models.Position(4, 5)}),
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        assert state.ai_snake is not None
+        # Optimal move is DOWN directly onto (4, 5); mistake turns elsewhere.
+        self.assertNotEqual(state.ai_snake.head, models.Position(4, 5))
+        self.assertEqual(state.ai_score_details.food_eaten, 0)
 
     def test_ai_snake_routes_around_player_snake(self) -> None:
         session = game.SnakeGame(

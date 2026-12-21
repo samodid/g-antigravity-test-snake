@@ -81,6 +81,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Seconds slowed 2x after eating poison (default: %(default)s).",
     )
     parser.add_argument(
+        "--ai-mistake-rate",
+        type=float,
+        default=config.DEFAULT_AI_MISTAKE_RATE,
+        help="Chance (0.0-1.0) AI makes a wrong turn (default: %(default)s).",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=None,
@@ -118,6 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             tick_rate_hz=args.tick_rate,
             food_count=args.food_count,
             poison_slow_seconds=args.poison_slow_seconds,
+            ai_mistake_rate=args.ai_mistake_rate,
             scoring=score_config,
         )
     except ValueError as exc:

@@ -55,12 +55,14 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
 `--points-per-food`, `--length-bonus`, `--streak-bonus`, `--streak-window`,
-`--poison-penalty`, `--poison-slow-seconds`, `--seed`, `--ascii-preview`. By
-default, 10 food points are kept on the map simultaneously (5 `*` for you and
-5 `$` for the AI). Eating an opponent's food is poisonous: it shrinks the snake
-by 1 segment (minimum 1), deducts score, breaks streaks, and slows that snake
-2x for 5 seconds (eating its own food clears the slowdown immediately). The
-snakes are immortal: they automatically turn to a safe
+`--poison-penalty`, `--poison-slow-seconds`, `--ai-mistake-rate`, `--seed`,
+`--ascii-preview`. By default, 10 food points are kept on the map
+simultaneously (5 `*` for you and 5 `$` for the AI). Eating an opponent's food
+is poisonous: it shrinks the snake by 1 segment (minimum 1), deducts score,
+breaks streaks, and slows that snake 2x for 5 seconds (eating its own food
+clears the slowdown immediately). The AI snake intentionally makes occasional
+mistakes (`ai_mistake_rate`, default `0.3`), taking wrong turns or wandering
+onto poisoned food. The snakes are immortal: they automatically turn to a safe
 direction when blocked, and swap head and tail to continue if trapped with no
 way to turn.
 

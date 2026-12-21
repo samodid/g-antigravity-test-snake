@@ -514,9 +514,8 @@ class SnakeGame:
         ]
         preferred_dirs = clean_dirs or safe_dirs
         if not own_foods:
-            return preferred_dirs[0]
-
-        if clean_dirs:
+            optimal_dir = preferred_dirs[0]
+        elif clean_dirs:
             bfs_dir = self._bfs_direction_to_food(
                 ai_snake=ai_snake,
                 foods=own_foods,
@@ -525,16 +524,32 @@ class SnakeGame:
                 ordered_dirs=ordered_dirs,
                 safe_dirs=clean_dirs,
             )
-            if bfs_dir is not None:
-                return bfs_dir
+            optimal_dir = (
+                bfs_dir
+                if bfs_dir is not None
+                else min(
+                    preferred_dirs,
+                    key=lambda d: self._nearest_food_distance(
+                        ai_snake.head.moved(d),
+                        own_foods,
+                    ),
+                )
+            )
+        else:
+            optimal_dir = min(
+                preferred_dirs,
+                key=lambda d: self._nearest_food_distance(
+                    ai_snake.head.moved(d),
+                    own_foods,
+                ),
+            )
 
-        return min(
-            preferred_dirs,
-            key=lambda d: self._nearest_food_distance(
-                ai_snake.head.moved(d),
-                own_foods,
-            ),
-        )
+        if self._rng.random() < self.config.ai_mistake_rate:
+            alternatives = [d for d in safe_dirs if d is not optimal_dir]
+            if alternatives:
+                return self._rng.choice(alternatives)
+
+        return optimal_dir
 
     def _bfs_direction_to_food(
         self,
