@@ -51,6 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Seconds before uneaten food evolves to @ (default: %(default)s).",
     )
     parser.add_argument(
+        "--win-score",
+        type=int,
+        default=config.DEFAULT_WIN_SCORE,
+        help="Score target that ends the game (default: %(default)s).",
+    )
+    parser.add_argument(
         "--points-per-food",
         type=int,
         default=scoring.DEFAULT_POINTS_PER_FOOD,
@@ -137,6 +143,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             tick_rate_hz=args.tick_rate,
             food_count=args.food_count,
             food_evolve_seconds=args.food_evolve_seconds,
+            win_score=args.win_score,
             poison_slow_seconds=args.poison_slow_seconds,
             ai_mistake_rate=args.ai_mistake_rate,
             scoring=score_config,

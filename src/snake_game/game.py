@@ -298,7 +298,11 @@ class SnakeGame:
 
         new_status = (
             models.GameStatus.WON
-            if ate_food and len(new_player.body) + len(ai_body) >= board_cells
+            if player_score.total >= self.config.win_score
+            or (
+                ate_food
+                and len(new_player.body) + len(ai_body) >= board_cells
+            )
             else models.GameStatus.RUNNING
         )
 
@@ -348,7 +352,7 @@ class SnakeGame:
                 elif ai_ate_poison:
                     ai_slow = self.config.poison_slow_seconds
                     ai_skip = ai_slow > 0.0
-                if (
+                if ai_score_details.total >= self.config.win_score or (
                     ai_ate_food
                     and len(new_player.body) + len(new_ai.body) >= board_cells
                 ):

@@ -54,10 +54,13 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 ```
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
-`--food-evolve-seconds`, `--points-per-food`, `--running-food-multiplier`,
-`--length-bonus`, `--streak-bonus`, `--streak-window`, `--poison-penalty`,
-`--poison-slow-seconds`, `--ai-mistake-rate`, `--seed`, `--ascii-preview`.
-The board starts with static food split evenly between you (`*`) and the AI
+`--food-evolve-seconds`, `--win-score`, `--points-per-food`,
+`--running-food-multiplier`, `--length-bonus`, `--streak-bonus`,
+`--streak-window`, `--poison-penalty`, `--poison-slow-seconds`,
+`--ai-mistake-rate`, `--seed`, `--ascii-preview`.
+The game ends as soon as either snake reaches `win_score` (default `1000`
+points) or the snakes fill the board. The board starts with static food split
+evenly between you (`*`) and the AI
 (`$`), with no running food. Any static food left uneaten for 15 seconds
 evolves into a shared running food (`@`) worth 10x base points that flees from
 both snakes at half speed and can be safely eaten by either snake. Eating an

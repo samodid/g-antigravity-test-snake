@@ -57,6 +57,10 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(food_evolve_seconds=-1.0)
 
+    def test_non_positive_win_score_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            config.GameConfig(win_score=0)
+
     def test_negative_poison_slow_seconds_raises(self) -> None:
         with self.assertRaises(ValueError):
             config.GameConfig(poison_slow_seconds=-0.5)
@@ -523,6 +527,85 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.player_score.food_eaten, 1)
         self.assertEqual(len(state.snake.body), 3)
         self.assertEqual(len(state.foods), 1)
+
+    def test_player_reaching_win_score_ends_game(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                win_score=1000,
+            ),
+            rng=random.Random(0),
+        )
+        prior_score = scoring.SnakeScore(
+            food_eaten=99,
+            food_points=990,
+            total=990,
+        )
+        target = models.Position(4, 2)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(3, 2), models.Position(2, 2)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(7, 7), models.Position(8, 7)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({target}),
+            ai_foods=frozenset({models.Position(0, 9)}),
+            score=prior_score.total,
+            player_score=prior_score,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(state.status, models.GameStatus.WON)
+        self.assertGreaterEqual(state.score, 1000)
+        # Subsequent ticks remain frozen once the game is won.
+        self.assertEqual(session.step(), state)
+
+    def test_ai_reaching_win_score_ends_game(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                win_score=1000,
+                ai_mistake_rate=0.0,
+            ),
+            rng=random.Random(0),
+        )
+        ai_prior = scoring.SnakeScore(
+            food_eaten=99,
+            food_points=990,
+            total=990,
+        )
+        ai_target = models.Position(5, 7)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(1, 1), models.Position(0, 1)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(6, 7), models.Position(7, 7)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(9, 0)}),
+            ai_foods=frozenset({ai_target}),
+            ai_score=ai_prior.total,
+            ai_score_details=ai_prior,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(state.status, models.GameStatus.WON)
+        self.assertGreaterEqual(state.ai_score, 1000)
 
     def test_filling_board_sets_won(self) -> None:
         body = tuple(
