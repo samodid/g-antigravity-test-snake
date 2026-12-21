@@ -52,7 +52,8 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
 `--seed`, `--ascii-preview`. By default, 10 food points (`*`) are kept on the
-map simultaneously.
+map simultaneously. The snake is immortal and automatically turns to a safe
+direction whenever it would hit a wall or itself.
 
 ### Controls
 

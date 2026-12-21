@@ -7,6 +7,25 @@ from snake_game import config
 from snake_game import models
 from snake_game import renderer as renderer_lib
 
+_CLOCKWISE_DIRECTIONS = (
+    models.Direction.UP,
+    models.Direction.RIGHT,
+    models.Direction.DOWN,
+    models.Direction.LEFT,
+)
+
+
+def _turn_candidates(
+    direction: models.Direction,
+) -> tuple[models.Direction, ...]:
+    """Return perpendicular and opposite directions for auto-turning."""
+    index = _CLOCKWISE_DIRECTIONS.index(direction)
+    return (
+        _CLOCKWISE_DIRECTIONS[(index + 1) % 4],
+        _CLOCKWISE_DIRECTIONS[(index - 1) % 4],
+        _CLOCKWISE_DIRECTIONS[(index + 2) % 4],
+    )
+
 
 class SnakeGame:
     """Coordinates game state transitions independently of the UI.
@@ -110,29 +129,23 @@ class SnakeGame:
             return self.state
 
         snake = self.state.snake
-        next_direction = self._pending_direction or snake.direction
+        desired_direction = self._pending_direction or snake.direction
         self._pending_direction = None
 
-        new_head = snake.head.moved(next_direction)
-        out_of_bounds = (
-            new_head.x < 0
-            or new_head.x >= self.state.board_width
-            or new_head.y < 0
-            or new_head.y >= self.state.board_height
-        )
-        ate_food = new_head in self.state.foods
-        collision_body = snake.body if ate_food else snake.body[:-1]
-
-        if out_of_bounds or new_head in collision_body:
+        next_direction = self._resolve_direction(desired_direction)
+        if next_direction is None:
             self.state = models.GameState(
                 board_width=self.state.board_width,
                 board_height=self.state.board_height,
-                snake=models.Snake(body=snake.body, direction=next_direction),
+                snake=snake,
                 foods=self.state.foods,
                 score=self.state.score,
-                status=models.GameStatus.GAME_OVER,
+                status=models.GameStatus.RUNNING,
             )
             return self.state
+
+        new_head = snake.head.moved(next_direction)
+        ate_food = new_head in self.state.foods
 
         if ate_food:
             new_body = (new_head, *snake.body)
@@ -212,6 +225,40 @@ class SnakeGame:
                 next_tick = max(next_tick + tick_interval, time.monotonic())
         finally:
             ui.close()
+
+    def _resolve_direction(
+        self,
+        desired: models.Direction,
+    ) -> models.Direction | None:
+        """Return a safe direction, turning away from walls or self.
+
+        Args:
+            desired: Direction the snake intends to move next.
+
+        Returns:
+            `desired` if safe, otherwise the first safe fallback direction, or
+            None if every direction is blocked.
+        """
+        candidates = (desired, *_turn_candidates(desired))
+        for candidate in candidates:
+            if self._is_safe_move(candidate):
+                return candidate
+        return None
+
+    def _is_safe_move(self, direction: models.Direction) -> bool:
+        """Return whether moving one step in `direction` avoids collisions."""
+        snake = self.state.snake
+        new_head = snake.head.moved(direction)
+        if (
+            new_head.x < 0
+            or new_head.x >= self.state.board_width
+            or new_head.y < 0
+            or new_head.y >= self.state.board_height
+        ):
+            return False
+        ate_food = new_head in self.state.foods
+        collision_body = snake.body if ate_food else snake.body[:-1]
+        return new_head not in collision_body
 
     def _spawn_foods(
         self,

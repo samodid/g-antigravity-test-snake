@@ -128,7 +128,7 @@ class SnakeGameTest(unittest.TestCase):
         self.assertTrue(other_foods.issubset(state.foods))
         self.assertFalse(any(food in state.snake.body for food in state.foods))
 
-    def test_step_wall_collision_sets_game_over(self) -> None:
+    def test_step_wall_collision_turns_and_continues(self) -> None:
         session = game.SnakeGame(
             config.GameConfig(board_width=4, board_height=4, initial_length=2),
             rng=random.Random(0),
@@ -145,8 +145,31 @@ class SnakeGameTest(unittest.TestCase):
             status=models.GameStatus.RUNNING,
         )
         state = session.step()
-        self.assertEqual(state.status, models.GameStatus.GAME_OVER)
+        self.assertEqual(state.status, models.GameStatus.RUNNING)
+        self.assertEqual(state.snake.direction, models.Direction.DOWN)
+        self.assertEqual(state.snake.head, models.Position(3, 2))
         self.assertEqual(state.score, 2)
+
+    def test_step_corner_wall_collision_picks_open_direction(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(board_width=4, board_height=4, initial_length=2),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=4,
+            board_height=4,
+            snake=models.Snake(
+                body=(models.Position(3, 3), models.Position(2, 3)),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({models.Position(0, 0)}),
+            score=0,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(state.status, models.GameStatus.RUNNING)
+        self.assertEqual(state.snake.direction, models.Direction.UP)
+        self.assertEqual(state.snake.head, models.Position(3, 2))
 
     def test_step_allows_moving_into_vacating_tail(self) -> None:
         session = game.SnakeGame(
@@ -174,7 +197,7 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.status, models.GameStatus.RUNNING)
         self.assertEqual(state.snake.head, models.Position(2, 3))
 
-    def test_step_self_collision_sets_game_over(self) -> None:
+    def test_step_self_collision_turns_and_continues(self) -> None:
         session = game.SnakeGame(
             config.GameConfig(board_width=6, board_height=6, initial_length=5),
             rng=random.Random(0),
@@ -198,7 +221,64 @@ class SnakeGameTest(unittest.TestCase):
         )
         session.set_direction(models.Direction.DOWN)
         state = session.step()
-        self.assertEqual(state.status, models.GameStatus.GAME_OVER)
+        self.assertEqual(state.status, models.GameStatus.RUNNING)
+        self.assertEqual(state.snake.direction, models.Direction.LEFT)
+        self.assertEqual(state.snake.head, models.Position(1, 2))
+
+    def test_step_boxed_in_snake_stays_alive(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(board_width=4, board_height=4, initial_length=3),
+            rng=random.Random(0),
+        )
+        snake = models.Snake(
+            body=(
+                models.Position(0, 0),
+                models.Position(1, 0),
+                models.Position(1, 1),
+                models.Position(0, 1),
+            ),
+            direction=models.Direction.LEFT,
+        )
+        session.state = models.GameState(
+            board_width=4,
+            board_height=4,
+            snake=snake,
+            foods=frozenset({models.Position(0, 1)}),
+            score=1,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(state.status, models.GameStatus.RUNNING)
+        self.assertEqual(state.snake, snake)
+
+    def test_immortal_turn_can_eat_food(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=4,
+                board_height=4,
+                initial_length=2,
+                food_count=1,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=4,
+            board_height=4,
+            snake=models.Snake(
+                body=(models.Position(3, 1), models.Position(2, 1)),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({models.Position(3, 2)}),
+            score=0,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(state.status, models.GameStatus.RUNNING)
+        self.assertEqual(state.snake.direction, models.Direction.DOWN)
+        self.assertEqual(state.snake.head, models.Position(3, 2))
+        self.assertEqual(state.score, 1)
+        self.assertEqual(len(state.snake.body), 3)
+        self.assertEqual(len(state.foods), 1)
 
     def test_filling_board_sets_won(self) -> None:
         body = tuple(
