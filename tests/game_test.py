@@ -62,14 +62,21 @@ class SnakeGameTest(unittest.TestCase):
         state = session.state
         self.assertEqual(state.status, models.GameStatus.READY)
         self.assertEqual(len(state.snake.body), 4)
+        self.assertIsNotNone(state.ai_snake)
+        assert state.ai_snake is not None
+        self.assertEqual(len(state.ai_snake.body), 4)
+        self.assertTrue(
+            set(state.snake.body).isdisjoint(set(state.ai_snake.body))
+        )
         self.assertEqual(len(state.foods), 10)
         for food in state.foods:
             self.assertNotIn(food, state.snake.body)
+            self.assertNotIn(food, state.ai_snake.body)
             self.assertGreaterEqual(food.x, 0)
             self.assertLess(food.x, state.board_width)
             self.assertGreaterEqual(food.y, 0)
             self.assertLess(food.y, state.board_height)
-        for segment in state.snake.body:
+        for segment in (*state.snake.body, *state.ai_snake.body):
             self.assertGreaterEqual(segment.x, 0)
             self.assertLess(segment.x, state.board_width)
             self.assertGreaterEqual(segment.y, 0)
@@ -414,6 +421,119 @@ class SnakeGameTest(unittest.TestCase):
         session.run(fake_ui, max_ticks=10)
         self.assertTrue(fake_ui.closed)
         self.assertGreaterEqual(len(fake_ui.states), 4)
+
+    def test_ai_snake_hunts_food_and_scores(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=8,
+                board_height=8,
+                initial_length=2,
+                food_count=1,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=8,
+            board_height=8,
+            snake=models.Snake(
+                body=(models.Position(0, 0), models.Position(0, 1)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(4, 4), models.Position(5, 4)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(4, 6)}),
+            score=0,
+            ai_score=0,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        assert state.ai_snake is not None
+        self.assertEqual(state.ai_snake.head, models.Position(4, 5))
+        state = session.step()
+        assert state.ai_snake is not None
+        self.assertEqual(state.ai_snake.head, models.Position(4, 6))
+        self.assertEqual(state.ai_score, 1)
+        self.assertEqual(len(state.ai_snake.body), 3)
+        self.assertEqual(len(state.foods), 1)
+
+    def test_ai_snake_routes_around_player_snake(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=8,
+                board_height=8,
+                initial_length=3,
+                food_count=1,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=8,
+            board_height=8,
+            snake=models.Snake(
+                body=(
+                    models.Position(3, 4),
+                    models.Position(3, 3),
+                    models.Position(3, 2),
+                ),
+                direction=models.Direction.UP,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(4, 4), models.Position(5, 4)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(2, 4)}),
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        assert state.ai_snake is not None
+        self.assertTrue(
+            set(state.snake.body).isdisjoint(set(state.ai_snake.body))
+        )
+        self.assertNotEqual(state.ai_snake.head, models.Position(3, 4))
+
+    def test_ai_snake_swaps_head_and_tail_when_trapped(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=5,
+                board_height=5,
+                initial_length=3,
+                food_count=1,
+            ),
+            rng=random.Random(0),
+        )
+        ai_body = (
+            models.Position(0, 0),
+            models.Position(1, 0),
+            models.Position(2, 0),
+            models.Position(2, 1),
+            models.Position(1, 1),
+            models.Position(0, 1),
+            models.Position(0, 2),
+            models.Position(1, 2),
+            models.Position(2, 2),
+        )
+        session.state = models.GameState(
+            board_width=5,
+            board_height=5,
+            snake=models.Snake(
+                body=(models.Position(4, 0), models.Position(4, 1)),
+                direction=models.Direction.DOWN,
+            ),
+            ai_snake=models.Snake(
+                body=ai_body,
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(4, 4)}),
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        assert state.ai_snake is not None
+        self.assertEqual(state.status, models.GameStatus.RUNNING)
+        self.assertEqual(state.ai_snake.head, models.Position(3, 2))
+        self.assertEqual(state.ai_snake.direction, models.Direction.RIGHT)
+        self.assertEqual(len(state.ai_snake.body), len(ai_body))
 
     def test_cli_ascii_preview_returns_zero(self) -> None:
         buf = io.StringIO()

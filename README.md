@@ -65,8 +65,10 @@ no way to turn.
 
 ### ASCII Legend
 
-- `^`, `v`, `<`, `>`: Snake head facing direction
-- `o`: Snake body segment
+- `^`, `v`, `<`, `>`: Your snake head facing direction
+- `o`: Your snake body segment
+- `X`: Computer snake head (hunts food automatically)
+- `x`: Computer snake body segment
 - `*`: Food
 - `+`, `-`, `|`: Board border
 

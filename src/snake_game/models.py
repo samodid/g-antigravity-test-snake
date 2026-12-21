@@ -91,10 +91,12 @@ class GameState:
     Attributes:
         board_width: Number of columns on the board.
         board_height: Number of rows on the board.
-        snake: Current snake state.
+        snake: Current player snake state.
         foods: Set of active food positions currently on the board.
         score: Current player score.
         status: Lifecycle status of the game.
+        ai_snake: Optional computer-controlled snake state.
+        ai_score: Current computer snake score.
     """
 
     board_width: int
@@ -103,6 +105,8 @@ class GameState:
     foods: frozenset[Position] = dataclasses.field(default_factory=frozenset)
     score: int = 0
     status: GameStatus = GameStatus.READY
+    ai_snake: Snake | None = None
+    ai_score: int = 0
 
 
 @dataclasses.dataclass(frozen=True)

@@ -11,6 +11,8 @@ HORIZONTAL_BORDER_CHAR = "-"
 VERTICAL_BORDER_CHAR = "|"
 EMPTY_CHAR = " "
 BODY_CHAR = "o"
+AI_HEAD_CHAR = "X"
+AI_BODY_CHAR = "x"
 FOOD_CHAR = "*"
 
 HEAD_CHARS: dict[models.Direction, str] = {
@@ -58,6 +60,20 @@ def format_board(state: models.GameState) -> str:
         if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
             grid[food.y][food.x] = FOOD_CHAR
 
+    if state.ai_snake is not None:
+        for segment in state.ai_snake.body[1:]:
+            if (
+                0 <= segment.x < state.board_width
+                and 0 <= segment.y < state.board_height
+            ):
+                grid[segment.y][segment.x] = AI_BODY_CHAR
+        ai_head = state.ai_snake.head
+        if (
+            0 <= ai_head.x < state.board_width
+            and 0 <= ai_head.y < state.board_height
+        ):
+            grid[ai_head.y][ai_head.x] = AI_HEAD_CHAR
+
     for segment in state.snake.body[1:]:
         if (
             0 <= segment.x < state.board_width
@@ -83,10 +99,18 @@ def format_board(state: models.GameState) -> str:
     lines.append(border)
 
     status_label = state.status.value.upper().replace("_", " ")
-    lines.append(
-        f"Score: {state.score} | Length: {len(state.snake.body)} | "
-        f"Food: {len(state.foods)} | Status: {status_label}"
-    )
+    if state.ai_snake is None:
+        lines.append(
+            f"Score: {state.score} | Length: {len(state.snake.body)} | "
+            f"Food: {len(state.foods)} | Status: {status_label}"
+        )
+    else:
+        lines.append(
+            f"You: {state.score} (len {len(state.snake.body)}) | "
+            f"AI: {state.ai_score} (len {len(state.ai_snake.body)}) | "
+            f"Food: {len(state.foods)} | Status: {status_label}"
+        )
+        lines.append("Legend: ^/v/</> + o = You | X + x = AI | * = Food")
     lines.append("Controls: Arrows/WASD move | P pause | R restart | Q quit")
 
     if state.status is models.GameStatus.GAME_OVER:

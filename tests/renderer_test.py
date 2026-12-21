@@ -41,6 +41,37 @@ class FormatBoardTest(unittest.TestCase):
             rendered,
         )
 
+    def test_renders_ai_snake_with_distinct_ascii_chars(self) -> None:
+        state = models.GameState(
+            board_width=5,
+            board_height=4,
+            snake=models.Snake(
+                body=(
+                    models.Position(x=3, y=1),
+                    models.Position(x=2, y=1),
+                ),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(
+                    models.Position(x=1, y=2),
+                    models.Position(x=2, y=2),
+                ),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(x=4, y=3)}),
+            score=1,
+            ai_score=2,
+            status=models.GameStatus.RUNNING,
+        )
+        rendered = renderer.format_board(state)
+        self.assertTrue(rendered.isascii())
+        lines = rendered.splitlines()
+        self.assertEqual(lines[2], "|     o >   |")
+        self.assertEqual(lines[3], "|   X x     |")
+        self.assertIn("You: 1 (len 2) | AI: 2 (len 2)", rendered)
+        self.assertIn("X + x = AI", rendered)
+
     def test_head_glyph_tracks_direction(self) -> None:
         expected = {
             models.Direction.UP: "^",
