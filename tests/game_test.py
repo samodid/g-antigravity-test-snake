@@ -51,6 +51,10 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(food_count=0)
 
+    def test_negative_alive_food_count_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            config.GameConfig(alive_food_count=-1)
+
     def test_negative_poison_slow_seconds_raises(self) -> None:
         with self.assertRaises(ValueError):
             config.GameConfig(poison_slow_seconds=-0.5)
@@ -82,6 +86,9 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(len(state.foods), 5)
         self.assertEqual(len(state.ai_foods), 5)
         self.assertTrue(state.foods.isdisjoint(state.ai_foods))
+        self.assertEqual(len(state.alive_foods), 4)
+        self.assertEqual(len(state.alive_foods & state.foods), 2)
+        self.assertEqual(len(state.alive_foods & state.ai_foods), 2)
         for food in state.foods | state.ai_foods:
             self.assertNotIn(food, state.snake.body)
             self.assertNotIn(food, state.ai_snake.body)
@@ -758,6 +765,69 @@ class SnakeGameTest(unittest.TestCase):
         assert state.ai_snake is not None
         self.assertNotEqual(state.snake.head, prev_player)
         self.assertNotEqual(state.ai_snake.head, prev_ai)
+
+    def test_alive_food_escapes_away_from_hunting_snake(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                alive_food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        alive_player_food = models.Position(5, 5)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(3, 5), models.Position(2, 5)),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({alive_player_food}),
+            alive_foods=frozenset({alive_player_food}),
+            food_move_tick=True,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        # Snake moves to (4, 5); alive food escapes to distance 2 at (5, 4)
+        # (highest wall margin among distance-2 cells).
+        self.assertEqual(state.snake.head, models.Position(4, 5))
+        self.assertEqual(state.foods, frozenset({models.Position(5, 4)}))
+        self.assertEqual(state.alive_foods, frozenset({models.Position(5, 4)}))
+        self.assertFalse(state.food_move_tick)
+
+    def test_alive_food_is_replenished_when_eaten(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=8,
+                board_height=8,
+                initial_length=2,
+                food_count=4,
+                alive_food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        target = models.Position(4, 4)
+        session.state = models.GameState(
+            board_width=8,
+            board_height=8,
+            snake=models.Snake(
+                body=(models.Position(3, 4), models.Position(2, 4)),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({target, models.Position(0, 0)}),
+            alive_foods=frozenset({target}),
+            food_move_tick=False,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(state.snake.head, target)
+        self.assertEqual(state.player_score.food_eaten, 1)
+        self.assertNotIn(target, state.alive_foods)
+        self.assertEqual(len(state.alive_foods), 2)
+        self.assertTrue(state.alive_foods.issubset(state.foods))
 
     def test_poison_keeps_single_segment_snake_alive(self) -> None:
         session = game.SnakeGame(

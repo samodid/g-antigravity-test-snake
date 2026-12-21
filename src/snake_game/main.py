@@ -45,6 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Food points shown simultaneously (default: %(default)s).",
     )
     parser.add_argument(
+        "--alive-food-count",
+        type=int,
+        default=config.DEFAULT_ALIVE_FOOD_COUNT,
+        help="Food points that move and flee snakes (default: %(default)s).",
+    )
+    parser.add_argument(
         "--points-per-food",
         type=int,
         default=scoring.DEFAULT_POINTS_PER_FOOD,
@@ -123,6 +129,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             board_height=args.height,
             tick_rate_hz=args.tick_rate,
             food_count=args.food_count,
+            alive_food_count=args.alive_food_count,
             poison_slow_seconds=args.poison_slow_seconds,
             ai_mistake_rate=args.ai_mistake_rate,
             scoring=score_config,

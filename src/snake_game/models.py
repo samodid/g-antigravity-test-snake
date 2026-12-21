@@ -102,6 +102,8 @@ class GameState:
         player_score: Detailed score breakdown for the player snake.
         ai_score_details: Detailed score breakdown for the computer snake.
         ai_foods: Active food positions belonging to the computer snake.
+        alive_foods: Subset of `foods | ai_foods` that move and flee snakes.
+        food_move_tick: Alternates each tick so alive food moves at half speed.
         player_slow_remaining: Remaining poison slowdown seconds for player.
         ai_slow_remaining: Remaining poison slowdown seconds for computer.
         player_skip_next_tick: Whether player skips the next move while slowed.
@@ -123,6 +125,10 @@ class GameState:
         default_factory=scoring.SnakeScore
     )
     ai_foods: frozenset[Position] = dataclasses.field(default_factory=frozenset)
+    alive_foods: frozenset[Position] = dataclasses.field(
+        default_factory=frozenset
+    )
+    food_move_tick: bool = False
     player_slow_remaining: float = 0.0
     ai_slow_remaining: float = 0.0
     player_skip_next_tick: bool = False

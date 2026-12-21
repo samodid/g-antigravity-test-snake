@@ -15,7 +15,9 @@ BODY_CHAR = "o"
 AI_HEAD_CHAR = "X"
 AI_BODY_CHAR = "x"
 FOOD_CHAR = "*"
+ALIVE_FOOD_CHAR = "@"
 AI_FOOD_CHAR = "$"
+ALIVE_AI_FOOD_CHAR = "%"
 
 HEAD_CHARS: dict[models.Direction, str] = {
     models.Direction.UP: "^",
@@ -60,11 +62,17 @@ def format_board(state: models.GameState) -> str:
 
     for food in state.foods:
         if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
-            grid[food.y][food.x] = FOOD_CHAR
+            grid[food.y][food.x] = (
+                ALIVE_FOOD_CHAR if food in state.alive_foods else FOOD_CHAR
+            )
 
     for food in state.ai_foods:
         if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
-            grid[food.y][food.x] = AI_FOOD_CHAR
+            grid[food.y][food.x] = (
+                ALIVE_AI_FOOD_CHAR
+                if food in state.alive_foods
+                else AI_FOOD_CHAR
+            )
 
     if state.ai_snake is not None:
         for segment in state.ai_snake.body[1:]:
@@ -138,7 +146,7 @@ def format_board(state: models.GameState) -> str:
             f"Leader: {leader} | Status: {status_label}"
         )
         lines.append(
-            "Legend: ^/v/</> o *=You | X x $=AI (opponent food poisons!)"
+            "Legend: ^/v/</> o */@=You | X x $/%=AI (@/% flee snakes!)"
         )
     lines.append("Controls: Arrows/WASD move | P pause | R restart | Q quit")
 

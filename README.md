@@ -54,10 +54,12 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 ```
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
-`--points-per-food`, `--length-bonus`, `--streak-bonus`, `--streak-window`,
-`--poison-penalty`, `--poison-slow-seconds`, `--ai-mistake-rate`, `--seed`,
-`--ascii-preview`. By default, 10 food points are kept on the map
-simultaneously (5 `*` for you and 5 `$` for the AI). Eating an opponent's food
+`--alive-food-count`, `--points-per-food`, `--length-bonus`, `--streak-bonus`,
+`--streak-window`, `--poison-penalty`, `--poison-slow-seconds`,
+`--ai-mistake-rate`, `--seed`, `--ascii-preview`. By default, 10 food points
+are kept on the map simultaneously (5 for you: `*`/`@`, and 5 for the AI:
+`$`/`%`), of which 4 are alive (`@`/`%`) and actively flee from snakes at half
+speed. Eating an opponent's food
 is poisonous: it shrinks the snake by 1 segment (minimum 1), deducts score,
 breaks streaks, and slows that snake 2x for 5 seconds (eating its own food
 clears the slowdown immediately). The AI snake intentionally makes occasional
@@ -90,10 +92,10 @@ Each snake's score is tracked independently using `scoring.ScoreConfig`:
 
 - `^`, `v`, `<`, `>`: Your snake head facing direction
 - `o`: Your snake body segment
-- `*`: Your food (poison for AI)
-- `X`: Computer snake head (hunts `$` and avoids `*`)
+- `*` / `@`: Your food (`@` is alive and flees you; poison for AI)
+- `X`: Computer snake head (hunts `$`/`%` and avoids `*`/`@`)
 - `x`: Computer snake body segment
-- `$`: Computer food (poison for you)
+- `$` / `%`: Computer food (`%` is alive and flees AI; poison for you)
 - `+`, `-`, `|`: Board border
 
 Run the unit tests (stdlib `unittest`):
