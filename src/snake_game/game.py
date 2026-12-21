@@ -164,17 +164,20 @@ class SnakeGame:
     def set_direction(self, direction: models.Direction) -> None:
         """Queue a direction change for the next player movement tick.
 
-        Preserves inputs received while slowed down and ignores duplicates or
-        direct reversals against the latest queued direction.
+        Preserves inputs received while slowed down. Pressing the direction
+        opposite to the current heading queues a head-and-tail reversal;
+        duplicate inputs and reversals of an already-queued turn are ignored.
 
         Args:
             direction: Requested movement direction.
         """
-        reference = (
-            self._pending_directions[-1]
-            if self._pending_directions
-            else self.state.snake.direction
-        )
+        if not self._pending_directions:
+            if direction is self.state.snake.direction:
+                return
+            self._pending_directions.append(direction)
+            return
+
+        reference = self._pending_directions[-1]
         if direction is reference or reference.is_opposite(direction):
             return
         if len(self._pending_directions) < 2:
@@ -473,7 +476,11 @@ class SnakeGame:
         bool,
         bool,
     ]:
-        """Advance one snake with auto-turn, head/tail swap, and poison."""
+        """Advance one snake with reversal, auto-turn, swap, and poison."""
+        if snake.direction.is_opposite(desired_direction):
+            snake = _reverse_snake(snake)
+            desired_direction = snake.direction
+
         next_direction = self._resolve_direction(
             desired=desired_direction,
             snake=snake,

@@ -95,16 +95,91 @@ class SnakeGameTest(unittest.TestCase):
             self.assertGreaterEqual(segment.y, 0)
             self.assertLess(segment.y, state.board_height)
 
-    def test_set_direction_ignores_direct_reversal(self) -> None:
+    def test_set_direction_queues_reversal_and_ignores_duplicates(self) -> None:
         session = game.SnakeGame(rng=random.Random(1))
-        session.set_direction(models.Direction.LEFT)
+        session.set_direction(models.Direction.RIGHT)
         self.assertEqual(list(session._pending_directions), [])
 
-        session.set_direction(models.Direction.UP)
+        session.set_direction(models.Direction.LEFT)
         self.assertEqual(
             list(session._pending_directions),
-            [models.Direction.UP],
+            [models.Direction.LEFT],
         )
+
+        # Duplicate and immediate counter-reversal on queued turn are ignored.
+        session.set_direction(models.Direction.LEFT)
+        session.set_direction(models.Direction.RIGHT)
+        self.assertEqual(
+            list(session._pending_directions),
+            [models.Direction.LEFT],
+        )
+
+    def test_opposite_direction_swaps_head_and_tail_and_reverses(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=3,
+                food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(
+                    models.Position(5, 4),
+                    models.Position(4, 4),
+                    models.Position(3, 4),
+                ),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({models.Position(9, 9)}),
+            status=models.GameStatus.RUNNING,
+        )
+        session.set_direction(models.Direction.LEFT)
+        state = session.step()
+        self.assertEqual(state.snake.direction, models.Direction.LEFT)
+        self.assertEqual(
+            state.snake.body,
+            (
+                models.Position(2, 4),
+                models.Position(3, 4),
+                models.Position(4, 4),
+            ),
+        )
+
+    def test_opposite_direction_on_bent_snake_exits_from_tail(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=4,
+                food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(
+                    models.Position(4, 3),
+                    models.Position(4, 4),
+                    models.Position(3, 4),
+                    models.Position(2, 4),
+                ),
+                direction=models.Direction.UP,
+            ),
+            foods=frozenset({models.Position(9, 9)}),
+            status=models.GameStatus.RUNNING,
+        )
+        session.set_direction(models.Direction.DOWN)
+        state = session.step()
+        self.assertEqual(state.snake.direction, models.Direction.LEFT)
+        self.assertEqual(state.snake.head, models.Position(1, 4))
+        self.assertEqual(len(state.snake.body), 4)
 
     def test_slowed_player_preserves_turns_across_skipped_ticks(self) -> None:
         session = game.SnakeGame(

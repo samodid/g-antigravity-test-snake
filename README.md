@@ -80,7 +80,8 @@ Each snake's score is tracked independently using `scoring.ScoreConfig`:
 
 ### Controls
 
-- **Arrows / WASD**: Steer the snake
+- **Arrows / WASD**: Steer the snake (pressing the opposite direction swaps
+  head and tail to reverse movement)
 - **P**: Pause / resume
 - **R**: Restart
 - **Q / Esc**: Quit
