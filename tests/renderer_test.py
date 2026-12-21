@@ -62,25 +62,27 @@ class FormatBoardTest(unittest.TestCase):
             foods=frozenset({models.Position(x=4, y=3)}),
             ai_foods=frozenset({models.Position(x=0, y=0)}),
             alive_foods=frozenset({models.Position(x=0, y=3)}),
+            kamikaze_foods=frozenset({models.Position(x=4, y=0)}),
             score=1,
             ai_score=2,
             player_slow_remaining=4.5,
+            ai_freeze_remaining=2.5,
             status=models.GameStatus.RUNNING,
         )
         rendered = renderer.format_board(state)
         self.assertTrue(rendered.isascii())
         lines = rendered.splitlines()
-        self.assertEqual(lines[1], "| $         |")
+        self.assertEqual(lines[1], "| $       ! |")
         self.assertEqual(lines[2], "|     o >   |")
         self.assertEqual(lines[3], "|   X x     |")
         self.assertEqual(lines[4], "| @       * |")
         self.assertIn("You: 1 (food:0 len:2 strk:0 SLOW:4.5s)", rendered)
-        self.assertIn("AI: 2 (food:0 len:2 strk:0)", rendered)
+        self.assertIn("AI: 2 (food:0 len:2 strk:0 FROZEN:2.5s)", rendered)
         self.assertIn(
-            "Food: *=1 $=1 @=1 | Leader: AI leads | Status: RUNNING",
+            "Food: *=1 $=1 @=1 !=1 | Leader: AI leads | Status: RUNNING",
             rendered,
         )
-        self.assertIn("@=Shared fleeing food", rendered)
+        self.assertIn("!=Kamikaze", rendered)
 
     def test_won_banner_announces_leader(self) -> None:
         state = models.GameState(

@@ -11,6 +11,9 @@ DEFAULT_TICK_RATE_HZ = 8.0
 DEFAULT_FOOD_COUNT = 20
 DEFAULT_FOOD_EVOLVE_SECONDS = 15.0
 DEFAULT_MAX_RUNNING_FOOD = 5
+DEFAULT_RUNNING_FOOD_KAMIKAZE_SECONDS = 30.0
+DEFAULT_KAMIKAZE_LIFETIME_SECONDS = 15.0
+DEFAULT_KAMIKAZE_FREEZE_SECONDS = 3.0
 DEFAULT_WIN_SCORE = 1000
 DEFAULT_POISON_SLOW_SECONDS = 5.0
 DEFAULT_AI_MISTAKE_RATE = 0.4
@@ -31,6 +34,12 @@ class GameConfig:
             before evolving into shared running food (`@`).
         max_running_food: Maximum number of running food points (`@`) allowed
             on the map at once; any additional evolving food is removed.
+        running_food_kamikaze_seconds: Seconds a running food (`@`) survives
+            uneaten before turning into an attacking kamikaze (`!`).
+        kamikaze_lifetime_seconds: Seconds a kamikaze (`!`) hunts snake heads
+            before expiring and being removed from the map.
+        kamikaze_freeze_seconds: Duration a snake is frozen when hit in the
+            head by a kamikaze (`!`).
         win_score: Score threshold at which the game ends in a win.
         poison_slow_seconds: Duration a snake moves at half speed after eating
             an opponent's food point.
@@ -46,6 +55,11 @@ class GameConfig:
     food_count: int = DEFAULT_FOOD_COUNT
     food_evolve_seconds: float = DEFAULT_FOOD_EVOLVE_SECONDS
     max_running_food: int = DEFAULT_MAX_RUNNING_FOOD
+    running_food_kamikaze_seconds: float = (
+        DEFAULT_RUNNING_FOOD_KAMIKAZE_SECONDS
+    )
+    kamikaze_lifetime_seconds: float = DEFAULT_KAMIKAZE_LIFETIME_SECONDS
+    kamikaze_freeze_seconds: float = DEFAULT_KAMIKAZE_FREEZE_SECONDS
     win_score: int = DEFAULT_WIN_SCORE
     poison_slow_seconds: float = DEFAULT_POISON_SLOW_SECONDS
     ai_mistake_rate: float = DEFAULT_AI_MISTAKE_RATE
@@ -74,6 +88,14 @@ class GameConfig:
             raise ValueError("food_evolve_seconds must be positive.")
         if self.max_running_food < 0:
             raise ValueError("max_running_food cannot be negative.")
+        if self.running_food_kamikaze_seconds <= 0:
+            raise ValueError(
+                "running_food_kamikaze_seconds must be positive."
+            )
+        if self.kamikaze_lifetime_seconds <= 0:
+            raise ValueError("kamikaze_lifetime_seconds must be positive.")
+        if self.kamikaze_freeze_seconds < 0:
+            raise ValueError("kamikaze_freeze_seconds cannot be negative.")
         if self.win_score < 1:
             raise ValueError("win_score must be at least 1.")
         if self.poison_slow_seconds < 0:

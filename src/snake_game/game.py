@@ -162,12 +162,17 @@ class SnakeGame:
             ai_score_details=scoring.SnakeScore(),
             ai_foods=ai_foods,
             alive_foods=frozenset(),
+            kamikaze_foods=frozenset(),
             food_ages=initial_ages,
+            alive_food_ages=(),
+            kamikaze_ages=(),
             food_move_tick=False,
             player_slow_remaining=0.0,
             ai_slow_remaining=0.0,
             player_skip_next_tick=False,
             ai_skip_next_tick=False,
+            player_freeze_remaining=0.0,
+            ai_freeze_remaining=0.0,
         )
         return self.state
 
@@ -233,10 +238,21 @@ class SnakeGame:
         player_foods = self.state.foods
         ai_foods = self.state.ai_foods
         alive_foods = self.state.alive_foods
+        kamikaze_foods = self.state.kamikaze_foods
         prior_ages = dict(self.state.food_ages)
         aged_static = {
             pos: prior_ages.get(pos, 0.0) + elapsed
             for pos in (player_foods | ai_foods)
+        }
+        prior_alive_ages = dict(self.state.alive_food_ages)
+        aged_alive = {
+            pos: prior_alive_ages.get(pos, 0.0) + elapsed
+            for pos in alive_foods
+        }
+        prior_kamikaze_ages = dict(self.state.kamikaze_ages)
+        aged_kamikaze = {
+            pos: prior_kamikaze_ages.get(pos, 0.0) + elapsed
+            for pos in kamikaze_foods
         }
         food_move_tick = self.state.food_move_tick
         player_score = self.state.player_score
@@ -245,16 +261,22 @@ class SnakeGame:
         player_skip = self.state.player_skip_next_tick
         ai_slow = self.state.ai_slow_remaining
         ai_skip = self.state.ai_skip_next_tick
+        player_freeze = self.state.player_freeze_remaining
+        ai_freeze = self.state.ai_freeze_remaining
 
         has_ai = ai_snake is not None
         player_target, ai_target = self._food_targets(has_ai=has_ai)
         board_cells = self.state.board_width * self.state.board_height
 
-        player_moves, player_slow, player_skip = _consume_slow_tick(
-            player_slow,
-            player_skip,
-            elapsed,
-        )
+        if player_freeze > 0.0:
+            player_freeze = max(0.0, player_freeze - elapsed)
+            player_moves = False
+        else:
+            player_moves, player_slow, player_skip = _consume_slow_tick(
+                player_slow,
+                player_skip,
+                elapsed,
+            )
         ai_body = set(ai_snake.body) if ai_snake is not None else set()
         new_player = player
         ate_food = False
@@ -278,6 +300,7 @@ class SnakeGame:
                 own_foods=player_foods,
                 opponent_foods=ai_foods,
                 shared_foods=alive_foods,
+                hazard_cells=kamikaze_foods,
                 own_target=player_target,
                 opponent_target=ai_target,
                 other_body=ai_body,
@@ -295,6 +318,16 @@ class SnakeGame:
             elif ate_poison:
                 player_slow = self.config.poison_slow_seconds
                 player_skip = player_slow > 0.0
+            if new_player.head in kamikaze_foods:
+                kamikaze_foods = kamikaze_foods - {new_player.head}
+                aged_kamikaze.pop(new_player.head, None)
+                player_score = scoring.record_kamikaze_hit(
+                    player_score,
+                    snake_length=len(new_player.body),
+                    initial_length=self.config.initial_length,
+                    score_config=self.config.scoring,
+                )
+                player_freeze = self.config.kamikaze_freeze_seconds
 
         new_status = (
             models.GameStatus.WON
@@ -308,17 +341,21 @@ class SnakeGame:
 
         new_ai = ai_snake
         if ai_snake is not None and new_status is models.GameStatus.RUNNING:
-            ai_moves, ai_slow, ai_skip = _consume_slow_tick(
-                ai_slow,
-                ai_skip,
-                elapsed,
-            )
+            if ai_freeze > 0.0:
+                ai_freeze = max(0.0, ai_freeze - elapsed)
+                ai_moves = False
+            else:
+                ai_moves, ai_slow, ai_skip = _consume_slow_tick(
+                    ai_slow,
+                    ai_skip,
+                    elapsed,
+                )
             if ai_moves:
                 player_body = set(new_player.body)
                 ai_desired = self._choose_ai_direction(
                     ai_snake=ai_snake,
                     own_foods=ai_foods | alive_foods,
-                    poison_foods=player_foods,
+                    poison_foods=player_foods | kamikaze_foods,
                     other_body=player_body,
                 )
                 (
@@ -335,6 +372,7 @@ class SnakeGame:
                     own_foods=ai_foods,
                     opponent_foods=player_foods,
                     shared_foods=alive_foods,
+                    hazard_cells=kamikaze_foods,
                     own_target=ai_target,
                     opponent_target=player_target,
                     other_body=player_body,
@@ -352,6 +390,16 @@ class SnakeGame:
                 elif ai_ate_poison:
                     ai_slow = self.config.poison_slow_seconds
                     ai_skip = ai_slow > 0.0
+                if new_ai.head in kamikaze_foods:
+                    kamikaze_foods = kamikaze_foods - {new_ai.head}
+                    aged_kamikaze.pop(new_ai.head, None)
+                    ai_score_details = scoring.record_kamikaze_hit(
+                        ai_score_details,
+                        snake_length=len(new_ai.body),
+                        initial_length=self.config.initial_length,
+                        score_config=self.config.scoring,
+                    )
+                    ai_freeze = self.config.kamikaze_freeze_seconds
                 if ai_score_details.total >= self.config.win_score or (
                     ai_ate_food
                     and len(new_player.body) + len(new_ai.body) >= board_cells
@@ -359,7 +407,17 @@ class SnakeGame:
                     new_status = models.GameStatus.WON
 
         next_food_ages: tuple[tuple[models.Position, float], ...] = ()
+        next_alive_ages: tuple[tuple[models.Position, float], ...] = ()
+        next_kamikaze_ages: tuple[tuple[models.Position, float], ...] = ()
         if new_status is models.GameStatus.RUNNING:
+            alive_foods, kamikaze_foods, alive_age_map, kamikaze_age_map = (
+                self._evolve_running_and_expire_kamikaze(
+                    alive_foods=alive_foods,
+                    kamikaze_foods=kamikaze_foods,
+                    aged_alive=aged_alive,
+                    aged_kamikaze=aged_kamikaze,
+                )
+            )
             player_foods, ai_foods, alive_foods, next_food_ages = (
                 self._evolve_aged_foods(
                     player_foods=player_foods,
@@ -368,14 +426,69 @@ class SnakeGame:
                     aged_static=aged_static,
                 )
             )
+            for pos in alive_foods:
+                alive_age_map.setdefault(pos, 0.0)
             if food_move_tick and alive_foods:
-                alive_foods = self._move_alive_foods(
+                alive_foods, alive_age_map = self._move_alive_foods(
                     player=new_player,
                     ai_snake=new_ai,
                     player_foods=player_foods,
                     ai_foods=ai_foods,
                     alive_foods=alive_foods,
+                    kamikaze_foods=kamikaze_foods,
+                    alive_ages=alive_age_map,
                 )
+            if kamikaze_foods:
+                (
+                    kamikaze_foods,
+                    kamikaze_age_map,
+                    hit_player,
+                    hit_ai,
+                ) = self._move_kamikaze_foods(
+                    player=new_player,
+                    ai_snake=new_ai,
+                    player_foods=player_foods,
+                    ai_foods=ai_foods,
+                    alive_foods=alive_foods,
+                    kamikaze_foods=kamikaze_foods,
+                    kamikaze_ages=kamikaze_age_map,
+                )
+                for _ in range(hit_player):
+                    player_score = scoring.record_kamikaze_hit(
+                        player_score,
+                        snake_length=len(new_player.body),
+                        initial_length=self.config.initial_length,
+                        score_config=self.config.scoring,
+                    )
+                    player_freeze = self.config.kamikaze_freeze_seconds
+                if new_ai is not None:
+                    for _ in range(hit_ai):
+                        ai_score_details = scoring.record_kamikaze_hit(
+                            ai_score_details,
+                            snake_length=len(new_ai.body),
+                            initial_length=self.config.initial_length,
+                            score_config=self.config.scoring,
+                        )
+                        ai_freeze = self.config.kamikaze_freeze_seconds
+
+            next_alive_ages = tuple(
+                sorted(
+                    (
+                        (pos, alive_age_map.get(pos, 0.0))
+                        for pos in alive_foods
+                    ),
+                    key=lambda item: (item[0].y, item[0].x),
+                )
+            )
+            next_kamikaze_ages = tuple(
+                sorted(
+                    (
+                        (pos, kamikaze_age_map.get(pos, 0.0))
+                        for pos in kamikaze_foods
+                    ),
+                    key=lambda item: (item[0].y, item[0].x),
+                )
+            )
 
         self.state = models.GameState(
             board_width=self.state.board_width,
@@ -390,12 +503,17 @@ class SnakeGame:
             ai_score_details=ai_score_details,
             ai_foods=ai_foods,
             alive_foods=alive_foods,
+            kamikaze_foods=kamikaze_foods,
             food_ages=next_food_ages,
+            alive_food_ages=next_alive_ages,
+            kamikaze_ages=next_kamikaze_ages,
             food_move_tick=not food_move_tick,
             player_slow_remaining=player_slow,
             ai_slow_remaining=ai_slow,
             player_skip_next_tick=player_skip,
             ai_skip_next_tick=ai_skip,
+            player_freeze_remaining=player_freeze,
+            ai_freeze_remaining=ai_freeze,
         )
         return self.state
 
@@ -481,6 +599,46 @@ class SnakeGame:
             return self.config.food_count, 0
         return (self.config.food_count + 1) // 2, self.config.food_count // 2
 
+    def _evolve_running_and_expire_kamikaze(
+        self,
+        alive_foods: frozenset[models.Position],
+        kamikaze_foods: frozenset[models.Position],
+        aged_alive: dict[models.Position, float],
+        aged_kamikaze: dict[models.Position, float],
+    ) -> tuple[
+        frozenset[models.Position],
+        frozenset[models.Position],
+        dict[models.Position, float],
+        dict[models.Position, float],
+    ]:
+        """Promote old `@` to `!` after 30s and remove expired `!` items."""
+        next_alive: set[models.Position] = set()
+        alive_age_map: dict[models.Position, float] = {}
+        next_kamikaze: set[models.Position] = set()
+        kamikaze_age_map: dict[models.Position, float] = {}
+
+        for pos in kamikaze_foods:
+            age = aged_kamikaze.get(pos, 0.0)
+            if age < self.config.kamikaze_lifetime_seconds:
+                next_kamikaze.add(pos)
+                kamikaze_age_map[pos] = age
+
+        for pos in alive_foods:
+            age = aged_alive.get(pos, 0.0)
+            if age >= self.config.running_food_kamikaze_seconds:
+                next_kamikaze.add(pos)
+                kamikaze_age_map[pos] = 0.0
+            else:
+                next_alive.add(pos)
+                alive_age_map[pos] = age
+
+        return (
+            frozenset(next_alive),
+            frozenset(next_kamikaze),
+            alive_age_map,
+            kamikaze_age_map,
+        )
+
     def _evolve_aged_foods(
         self,
         player_foods: frozenset[models.Position],
@@ -534,24 +692,101 @@ class SnakeGame:
         player_foods: frozenset[models.Position],
         ai_foods: frozenset[models.Position],
         alive_foods: frozenset[models.Position],
-    ) -> frozenset[models.Position]:
+        kamikaze_foods: frozenset[models.Position],
+        alive_ages: dict[models.Position, float],
+    ) -> tuple[frozenset[models.Position], dict[models.Position, float]]:
         """Move each shared running food one cell away from nearby snakes."""
         alive_set = set(alive_foods)
+        age_map = dict(alive_ages)
         snake_cells = set(player.body)
         threats = [player.head]
         if ai_snake is not None:
             snake_cells |= set(ai_snake.body)
             threats.append(ai_snake.head)
 
-        static_foods = player_foods | ai_foods
+        blocked_items = player_foods | ai_foods | kamikaze_foods
         for pos in sorted(alive_set, key=lambda p: (p.y, p.x)):
-            occupied = snake_cells | static_foods | alive_set
+            occupied = snake_cells | blocked_items | alive_set
             new_pos = self._choose_escape_cell(pos, threats, occupied)
             if new_pos != pos:
                 alive_set.remove(pos)
                 alive_set.add(new_pos)
+                age_map[new_pos] = age_map.pop(pos, 0.0)
 
-        return frozenset(alive_set)
+        return frozenset(alive_set), age_map
+
+    def _move_kamikaze_foods(
+        self,
+        player: models.Snake,
+        ai_snake: models.Snake | None,
+        player_foods: frozenset[models.Position],
+        ai_foods: frozenset[models.Position],
+        alive_foods: frozenset[models.Position],
+        kamikaze_foods: frozenset[models.Position],
+        kamikaze_ages: dict[models.Position, float],
+    ) -> tuple[
+        frozenset[models.Position],
+        dict[models.Position, float],
+        int,
+        int,
+    ]:
+        """Move each kamikaze toward the nearest snake head; detonate on hit."""
+        kamikaze_set = set(kamikaze_foods)
+        age_map = dict(kamikaze_ages)
+        hit_player = 0
+        hit_ai = 0
+
+        body_obstacles = set(player.body[1:])
+        targets = [player.head]
+        if ai_snake is not None:
+            body_obstacles |= set(ai_snake.body[1:])
+            targets.append(ai_snake.head)
+        other_foods = player_foods | ai_foods | alive_foods
+
+        for pos in sorted(kamikaze_set, key=lambda p: (p.y, p.x)):
+            occupied = body_obstacles | other_foods | kamikaze_set
+            new_pos = self._choose_attack_cell(pos, targets, occupied)
+            age = age_map.pop(pos, 0.0)
+            kamikaze_set.remove(pos)
+
+            if new_pos == player.head:
+                hit_player += 1
+                continue
+            if ai_snake is not None and new_pos == ai_snake.head:
+                hit_ai += 1
+                continue
+
+            kamikaze_set.add(new_pos)
+            age_map[new_pos] = age
+
+        return frozenset(kamikaze_set), age_map, hit_player, hit_ai
+
+    def _choose_attack_cell(
+        self,
+        pos: models.Position,
+        targets: list[models.Position],
+        occupied: set[models.Position],
+    ) -> models.Position:
+        """Choose an adjacent cell moving closest to the nearest snake head."""
+        valid = [
+            pos.moved(direction)
+            for direction in _CLOCKWISE_DIRECTIONS
+            if self._in_bounds(pos.moved(direction))
+            and pos.moved(direction) not in occupied
+        ]
+        if not valid:
+            return pos
+        best_dist = min(
+            min(abs(cell.x - t.x) + abs(cell.y - t.y) for t in targets)
+            for cell in valid
+        )
+        closest = [
+            cell
+            for cell in valid
+            if min(abs(cell.x - t.x) + abs(cell.y - t.y) for t in targets)
+            == best_dist
+        ]
+        return self._rng.choice(closest)
 
     def _choose_escape_cell(
         self,
@@ -635,6 +870,7 @@ class SnakeGame:
         own_foods: frozenset[models.Position],
         opponent_foods: frozenset[models.Position],
         shared_foods: frozenset[models.Position],
+        hazard_cells: frozenset[models.Position],
         own_target: int,
         opponent_target: int,
         other_body: set[models.Position],
@@ -699,7 +935,11 @@ class SnakeGame:
             )
             new_own_foods = self._spawn_foods(
                 occupied=(
-                    set(new_body) | other_body | opponent_foods | shared_foods
+                    set(new_body)
+                    | other_body
+                    | opponent_foods
+                    | shared_foods
+                    | hazard_cells
                 ),
                 existing_foods=remaining_own,
                 target_count=min(own_target, len(remaining_own) + slots),
@@ -724,6 +964,7 @@ class SnakeGame:
                             | other_body
                             | opponent_foods
                             | new_shared_foods
+                            | hazard_cells
                         ),
                         existing_foods=own_foods,
                         target_count=len(own_foods) + 1,
@@ -735,6 +976,7 @@ class SnakeGame:
                             | other_body
                             | own_foods
                             | new_shared_foods
+                            | hazard_cells
                         ),
                         existing_foods=opponent_foods,
                         target_count=len(opponent_foods) + 1,
@@ -753,7 +995,13 @@ class SnakeGame:
                 - len(shared_foods),
             )
             new_opponent_foods = self._spawn_foods(
-                occupied=set(new_body) | other_body | own_foods | shared_foods,
+                occupied=(
+                    set(new_body)
+                    | other_body
+                    | own_foods
+                    | shared_foods
+                    | hazard_cells
+                ),
                 existing_foods=remaining_opp,
                 target_count=min(opponent_target, len(remaining_opp) + slots),
             )

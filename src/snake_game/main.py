@@ -57,6 +57,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Maximum running food items on the map (default: %(default)s).",
     )
     parser.add_argument(
+        "--running-food-kamikaze-seconds",
+        type=float,
+        default=config.DEFAULT_RUNNING_FOOD_KAMIKAZE_SECONDS,
+        help="Seconds before @ becomes kamikaze ! (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--kamikaze-lifetime-seconds",
+        type=float,
+        default=config.DEFAULT_KAMIKAZE_LIFETIME_SECONDS,
+        help="Seconds kamikaze ! hunts before expiring (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--kamikaze-freeze-seconds",
+        type=float,
+        default=config.DEFAULT_KAMIKAZE_FREEZE_SECONDS,
+        help="Seconds frozen when hit by kamikaze ! (default: %(default)s).",
+    )
+    parser.add_argument(
         "--win-score",
         type=int,
         default=config.DEFAULT_WIN_SCORE,
@@ -150,6 +168,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             food_count=args.food_count,
             food_evolve_seconds=args.food_evolve_seconds,
             max_running_food=args.max_running_food,
+            running_food_kamikaze_seconds=args.running_food_kamikaze_seconds,
+            kamikaze_lifetime_seconds=args.kamikaze_lifetime_seconds,
+            kamikaze_freeze_seconds=args.kamikaze_freeze_seconds,
             win_score=args.win_score,
             poison_slow_seconds=args.poison_slow_seconds,
             ai_mistake_rate=args.ai_mistake_rate,

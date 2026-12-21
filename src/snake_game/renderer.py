@@ -17,6 +17,7 @@ AI_BODY_CHAR = "x"
 FOOD_CHAR = "*"
 AI_FOOD_CHAR = "$"
 ALIVE_FOOD_CHAR = "@"
+KAMIKAZE_CHAR = "!"
 
 HEAD_CHARS: dict[models.Direction, str] = {
     models.Direction.UP: "^",
@@ -71,6 +72,10 @@ def format_board(state: models.GameState) -> str:
         if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
             grid[food.y][food.x] = ALIVE_FOOD_CHAR
 
+    for food in state.kamikaze_foods:
+        if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
+            grid[food.y][food.x] = KAMIKAZE_CHAR
+
     if state.ai_snake is not None:
         for segment in state.ai_snake.body[1:]:
             if (
@@ -118,33 +123,34 @@ def format_board(state: models.GameState) -> str:
     else:
         p_info = state.player_score
         a_info = state.ai_score_details
-        p_slow = (
-            f" SLOW:{state.player_slow_remaining:.1f}s"
-            if state.player_slow_remaining > 0.0
-            else ""
-        )
-        a_slow = (
-            f" SLOW:{state.ai_slow_remaining:.1f}s"
-            if state.ai_slow_remaining > 0.0
-            else ""
-        )
+        p_flags = ""
+        if state.player_freeze_remaining > 0.0:
+            p_flags += f" FROZEN:{state.player_freeze_remaining:.1f}s"
+        if state.player_slow_remaining > 0.0:
+            p_flags += f" SLOW:{state.player_slow_remaining:.1f}s"
+        a_flags = ""
+        if state.ai_freeze_remaining > 0.0:
+            a_flags += f" FROZEN:{state.ai_freeze_remaining:.1f}s"
+        if state.ai_slow_remaining > 0.0:
+            a_flags += f" SLOW:{state.ai_slow_remaining:.1f}s"
         lines.append(
             f"You: {state.score} "
             f"(food:{p_info.food_eaten} len:{len(state.snake.body)} "
-            f"strk:{p_info.streak}{p_slow}) | "
+            f"strk:{p_info.streak}{p_flags}) | "
             f"AI: {state.ai_score} "
             f"(food:{a_info.food_eaten} len:{len(state.ai_snake.body)} "
-            f"strk:{a_info.streak}{a_slow})"
+            f"strk:{a_info.streak}{a_flags})"
         )
         leader = scoring.leader_label(state.score, state.ai_score)
         lines.append(
             f"Food: {FOOD_CHAR}={len(state.foods)} "
             f"{AI_FOOD_CHAR}={len(state.ai_foods)} "
-            f"{ALIVE_FOOD_CHAR}={len(state.alive_foods)} | "
+            f"{ALIVE_FOOD_CHAR}={len(state.alive_foods)} "
+            f"{KAMIKAZE_CHAR}={len(state.kamikaze_foods)} | "
             f"Leader: {leader} | Status: {status_label}"
         )
         lines.append(
-            "Legend: ^/v/</> o *=You | X x $=AI | @=Shared fleeing food"
+            "Legend: ^/v/</> o *=You | X x $=AI | @=Run(10x) | !=Kamikaze"
         )
     lines.append("Controls: Arrows/WASD move | P pause | R restart | Q quit")
 

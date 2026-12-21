@@ -61,6 +61,7 @@ class SnakeScore:
         food_eaten: Total number of edible food points eaten (static + running).
         running_food_eaten: Number of shared running food points eaten.
         poison_eaten: Total number of opponent (poisoned) food points eaten.
+        kamikaze_hits: Total number of kamikaze food hits taken.
         streak: Active food-eating streak count.
         max_streak: Highest streak achieved in this session.
         ticks_since_food: Ticks elapsed since the last own food was eaten.
@@ -68,12 +69,14 @@ class SnakeScore:
         streak_points: Cumulative bonus points earned from streaks.
         length_bonus: Bonus points from growth beyond initial length.
         poison_penalty: Cumulative points lost to opponent food.
+        kamikaze_penalty: Cumulative points lost to kamikaze hits.
         total: Total calculated score (clamped at 0).
     """
 
     food_eaten: int = 0
     running_food_eaten: int = 0
     poison_eaten: int = 0
+    kamikaze_hits: int = 0
     streak: int = 0
     max_streak: int = 0
     ticks_since_food: int = 0
@@ -81,6 +84,7 @@ class SnakeScore:
     streak_points: int = 0
     length_bonus: int = 0
     poison_penalty: int = 0
+    kamikaze_penalty: int = 0
     total: int = 0
 
 
@@ -89,11 +93,13 @@ def _build_score(
     food_eaten: int,
     running_food_eaten: int,
     poison_eaten: int,
+    kamikaze_hits: int,
     streak: int,
     max_streak: int,
     ticks_since_food: int,
     streak_points: int,
     poison_penalty: int,
+    kamikaze_penalty: int,
     snake_length: int,
     initial_length: int,
     score_config: ScoreConfig,
@@ -108,11 +114,19 @@ def _build_score(
     )
     extra_segments = max(0, snake_length - initial_length)
     length_bonus = extra_segments * score_config.length_bonus_per_segment
-    total = max(0, food_points + streak_points + length_bonus - poison_penalty)
+    total = max(
+        0,
+        food_points
+        + streak_points
+        + length_bonus
+        - poison_penalty
+        - kamikaze_penalty,
+    )
     return SnakeScore(
         food_eaten=food_eaten,
         running_food_eaten=running_food_eaten,
         poison_eaten=poison_eaten,
+        kamikaze_hits=kamikaze_hits,
         streak=streak,
         max_streak=max_streak,
         ticks_since_food=ticks_since_food,
@@ -120,6 +134,7 @@ def _build_score(
         streak_points=streak_points,
         length_bonus=length_bonus,
         poison_penalty=poison_penalty,
+        kamikaze_penalty=kamikaze_penalty,
         total=total,
     )
 
@@ -160,11 +175,66 @@ def record_food_eaten(
             current.running_food_eaten + (1 if is_running_food else 0)
         ),
         poison_eaten=current.poison_eaten,
+        kamikaze_hits=current.kamikaze_hits,
         streak=streak,
         max_streak=max(current.max_streak, streak),
         ticks_since_food=0,
         streak_points=current.streak_points + earned_streak,
         poison_penalty=current.poison_penalty,
+        kamikaze_penalty=current.kamikaze_penalty,
+        snake_length=snake_length,
+        initial_length=initial_length,
+        score_config=score_config,
+    )
+
+
+def record_kamikaze_hit(
+    current: SnakeScore,
+    *,
+    snake_length: int,
+    initial_length: int,
+    score_config: ScoreConfig,
+) -> SnakeScore:
+    """Return an updated score after a kamikaze hits the snake's head.
+
+    Halves the snake's current total score and breaks any active streak.
+
+    Args:
+        current: Previous score breakdown for the snake.
+        snake_length: Current snake body length.
+        initial_length: Configured starting length of snakes.
+        score_config: Scoring rules to apply.
+
+    Returns:
+        Updated SnakeScore with total reduced by half.
+    """
+    baseline = _build_score(
+        food_eaten=current.food_eaten,
+        running_food_eaten=current.running_food_eaten,
+        poison_eaten=current.poison_eaten,
+        kamikaze_hits=current.kamikaze_hits,
+        streak=0,
+        max_streak=current.max_streak,
+        ticks_since_food=current.ticks_since_food,
+        streak_points=current.streak_points,
+        poison_penalty=current.poison_penalty,
+        kamikaze_penalty=current.kamikaze_penalty,
+        snake_length=snake_length,
+        initial_length=initial_length,
+        score_config=score_config,
+    )
+    loss = baseline.total - (baseline.total // 2)
+    return _build_score(
+        food_eaten=current.food_eaten,
+        running_food_eaten=current.running_food_eaten,
+        poison_eaten=current.poison_eaten,
+        kamikaze_hits=current.kamikaze_hits + 1,
+        streak=0,
+        max_streak=current.max_streak,
+        ticks_since_food=current.ticks_since_food,
+        streak_points=current.streak_points,
+        poison_penalty=current.poison_penalty,
+        kamikaze_penalty=current.kamikaze_penalty + loss,
         snake_length=snake_length,
         initial_length=initial_length,
         score_config=score_config,
@@ -196,11 +266,13 @@ def record_poison_eaten(
         food_eaten=current.food_eaten,
         running_food_eaten=current.running_food_eaten,
         poison_eaten=current.poison_eaten + 1,
+        kamikaze_hits=current.kamikaze_hits,
         streak=0,
         max_streak=current.max_streak,
         ticks_since_food=current.ticks_since_food + 1,
         streak_points=current.streak_points,
         poison_penalty=current.poison_penalty + score_config.poison_penalty,
+        kamikaze_penalty=current.kamikaze_penalty,
         snake_length=snake_length,
         initial_length=initial_length,
         score_config=score_config,
@@ -238,11 +310,13 @@ def record_tick_without_food(
         food_eaten=current.food_eaten,
         running_food_eaten=current.running_food_eaten,
         poison_eaten=current.poison_eaten,
+        kamikaze_hits=current.kamikaze_hits,
         streak=streak,
         max_streak=current.max_streak,
         ticks_since_food=ticks_since_food,
         streak_points=current.streak_points,
         poison_penalty=current.poison_penalty,
+        kamikaze_penalty=current.kamikaze_penalty,
         snake_length=snake_length,
         initial_length=initial_length,
         score_config=score_config,

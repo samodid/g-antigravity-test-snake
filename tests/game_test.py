@@ -65,6 +65,14 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(max_running_food=-1)
 
+    def test_invalid_kamikaze_config_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            config.GameConfig(running_food_kamikaze_seconds=0)
+        with self.assertRaises(ValueError):
+            config.GameConfig(kamikaze_lifetime_seconds=0)
+        with self.assertRaises(ValueError):
+            config.GameConfig(kamikaze_freeze_seconds=-0.5)
+
     def test_negative_poison_slow_seconds_raises(self) -> None:
         with self.assertRaises(ValueError):
             config.GameConfig(poison_slow_seconds=-0.5)
@@ -938,6 +946,122 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.foods, frozenset())
         self.assertEqual(state.ai_foods, frozenset())
         self.assertTrue(state.alive_foods.issubset(all_static))
+
+    def test_running_food_becomes_kamikaze_after_30_seconds(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                running_food_kamikaze_seconds=30.0,
+            ),
+            rng=random.Random(0),
+        )
+        runner = models.Position(8, 5)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(1, 5), models.Position(0, 5)),
+                direction=models.Direction.RIGHT,
+            ),
+            alive_foods=frozenset({runner}),
+            alive_food_ages=((runner, 0.0),),
+            food_move_tick=False,
+            status=models.GameStatus.RUNNING,
+        )
+        # At 29.0s, still running food.
+        state = session.step(dt=29.0)
+        self.assertEqual(state.alive_foods, frozenset({runner}))
+        self.assertEqual(state.kamikaze_foods, frozenset())
+
+        # At 30.0s, mutates to kamikaze and attacks toward snake head at (3, 5).
+        state = session.step(dt=1.0)
+        self.assertEqual(state.alive_foods, frozenset())
+        self.assertEqual(
+            state.kamikaze_foods,
+            frozenset({models.Position(7, 5)}),
+        )
+
+    def test_kamikaze_hits_head_halves_score_and_freezes_3_seconds(
+        self,
+    ) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                kamikaze_freeze_seconds=3.0,
+            ),
+            rng=random.Random(0),
+        )
+        prior_score = scoring.SnakeScore(
+            food_eaten=2,
+            running_food_eaten=2,
+            food_points=200,
+            total=200,
+        )
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(3, 5), models.Position(2, 5)),
+                direction=models.Direction.RIGHT,
+            ),
+            kamikaze_foods=frozenset({models.Position(5, 5)}),
+            kamikaze_ages=((models.Position(5, 5), 0.0),),
+            score=200,
+            player_score=prior_score,
+            status=models.GameStatus.RUNNING,
+        )
+        # Snake moves to (4, 5), kamikaze at (5, 5) attacks head at (4, 5).
+        state = session.step(dt=0.5)
+        self.assertEqual(state.snake.head, models.Position(4, 5))
+        self.assertEqual(state.kamikaze_foods, frozenset())
+        self.assertEqual(state.score, 100)
+        self.assertEqual(state.player_score.kamikaze_hits, 1)
+        self.assertEqual(state.player_freeze_remaining, 3.0)
+
+        # Frozen for 3.0s: snake cannot move while freeze timer counts down.
+        state = session.step(dt=1.5)
+        self.assertEqual(state.snake.head, models.Position(4, 5))
+        self.assertEqual(state.player_freeze_remaining, 1.5)
+        state = session.step(dt=1.5)
+        self.assertEqual(state.snake.head, models.Position(4, 5))
+        self.assertEqual(state.player_freeze_remaining, 0.0)
+
+        # Unfrozen on next tick: snake resumes moving.
+        state = session.step(dt=0.5)
+        self.assertEqual(state.snake.head, models.Position(5, 5))
+
+    def test_kamikaze_removed_when_lifetime_expires(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                kamikaze_lifetime_seconds=15.0,
+            ),
+            rng=random.Random(0),
+        )
+        kamikaze = models.Position(9, 9)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(1, 0), models.Position(0, 0)),
+                direction=models.Direction.RIGHT,
+            ),
+            kamikaze_foods=frozenset({kamikaze}),
+            kamikaze_ages=((kamikaze, 0.0),),
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step(dt=15.0)
+        self.assertEqual(state.kamikaze_foods, frozenset())
+        self.assertEqual(state.player_freeze_remaining, 0.0)
 
     def test_alive_food_escapes_away_from_hunting_snake(self) -> None:
         session = game.SnakeGame(

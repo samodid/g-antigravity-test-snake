@@ -173,6 +173,33 @@ class ScoringCalculationTest(unittest.TestCase):
         self.assertEqual(score.length_bonus, 2)
         self.assertEqual(score.total, 102)
 
+    def test_kamikaze_hit_halves_score_and_breaks_streak(self) -> None:
+        cfg = scoring.ScoreConfig(
+            points_per_food=10,
+            running_food_multiplier=10,
+            length_bonus_per_segment=2,
+            streak_bonus=5,
+        )
+        score = scoring.record_food_eaten(
+            scoring.SnakeScore(),
+            snake_length=4,
+            initial_length=3,
+            score_config=cfg,
+            is_running_food=True,
+        )
+        self.assertEqual(score.total, 102)
+        self.assertEqual(score.streak, 1)
+
+        hit = scoring.record_kamikaze_hit(
+            score,
+            snake_length=4,
+            initial_length=3,
+            score_config=cfg,
+        )
+        self.assertEqual(hit.kamikaze_hits, 1)
+        self.assertEqual(hit.streak, 0)
+        self.assertEqual(hit.total, 51)
+
     def test_leader_label(self) -> None:
         self.assertEqual(scoring.leader_label(10, 5), "You lead")
         self.assertEqual(scoring.leader_label(5, 10), "AI leads")

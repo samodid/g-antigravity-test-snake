@@ -54,17 +54,23 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 ```
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
-`--food-evolve-seconds`, `--max-running-food`, `--win-score`,
-`--points-per-food`, `--running-food-multiplier`, `--length-bonus`,
-`--streak-bonus`, `--streak-window`, `--poison-penalty`,
-`--poison-slow-seconds`, `--ai-mistake-rate`, `--seed`, `--ascii-preview`.
+`--food-evolve-seconds`, `--max-running-food`,
+`--running-food-kamikaze-seconds`, `--kamikaze-lifetime-seconds`,
+`--kamikaze-freeze-seconds`, `--win-score`, `--points-per-food`,
+`--running-food-multiplier`, `--length-bonus`, `--streak-bonus`,
+`--streak-window`, `--poison-penalty`, `--poison-slow-seconds`,
+`--ai-mistake-rate`, `--seed`, `--ascii-preview`.
 The game ends as soon as either snake reaches `win_score` (default `1000`
 points) or the snakes fill the board. The board starts with static food split
 evenly between you (`*`) and the AI (`$`), with no running food. Any static
 food left uneaten for 15 seconds evolves into a shared running food (`@`)
 worth 10x base points that flees from both snakes at half speed and can be
 safely eaten by either snake (capped at `max_running_food`, default `5`; any
-excess evolving food is removed from the map). Eating an opponent's static food
+excess evolving food is removed from the map). If a running food (`@`) is not
+eaten for 30 seconds, it mutates into an attacking kamikaze (`!`) that chases
+snake heads: hitting a snake's head halves its score and freezes it for 3
+seconds, and any kamikaze that fails to hit before its lifetime ends (default
+15 seconds) disappears from the map. Eating an opponent's static food
 is poisonous: it shrinks the snake by 1 segment (minimum 1), deducts score,
 breaks streaks, and slows that snake 2x for 5 seconds (eating its own food
 clears the slowdown immediately). The AI snake intentionally makes occasional
@@ -103,7 +109,9 @@ Each snake's score is tracked independently using `scoring.ScoreConfig`:
 - `X`: Computer snake head (hunts `$` and `@`, avoids `*`)
 - `x`: Computer snake body segment
 - `$`: Computer static food (poison for you)
-- `@`: Shared running food (edible by both snakes, flees both)
+- `@`: Shared running food (edible by both snakes, flees both, 10x points)
+- `!`: Kamikaze food (mutated `@` after 30s; attacks heads, halves score,
+  freezes 3s)
 - `+`, `-`, `|`: Board border
 
 Run the unit tests (stdlib `unittest`):
