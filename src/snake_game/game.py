@@ -15,6 +15,12 @@ _CLOCKWISE_DIRECTIONS = (
 )
 
 
+def _opposite_direction(direction: models.Direction) -> models.Direction:
+    """Return the direction directly opposite to `direction`."""
+    index = _CLOCKWISE_DIRECTIONS.index(direction)
+    return _CLOCKWISE_DIRECTIONS[(index + 2) % 4]
+
+
 def _turn_candidates(
     direction: models.Direction,
 ) -> tuple[models.Direction, ...]:
@@ -25,6 +31,18 @@ def _turn_candidates(
         _CLOCKWISE_DIRECTIONS[(index - 1) % 4],
         _CLOCKWISE_DIRECTIONS[(index + 2) % 4],
     )
+
+
+def _reverse_snake(snake: models.Snake) -> models.Snake:
+    """Swap a snake's head and tail and point it outward from the neck."""
+    reversed_body = tuple(reversed(snake.body))
+    if len(reversed_body) >= 2:
+        new_head, new_neck = reversed_body[0], reversed_body[1]
+        delta = (new_head.x - new_neck.x, new_head.y - new_neck.y)
+        new_direction = models.Direction(delta)
+    else:
+        new_direction = _opposite_direction(snake.direction)
+    return models.Snake(body=reversed_body, direction=new_direction)
 
 
 class SnakeGame:
@@ -132,17 +150,20 @@ class SnakeGame:
         desired_direction = self._pending_direction or snake.direction
         self._pending_direction = None
 
-        next_direction = self._resolve_direction(desired_direction)
+        next_direction = self._resolve_direction(desired_direction, snake)
         if next_direction is None:
-            self.state = models.GameState(
-                board_width=self.state.board_width,
-                board_height=self.state.board_height,
-                snake=snake,
-                foods=self.state.foods,
-                score=self.state.score,
-                status=models.GameStatus.RUNNING,
-            )
-            return self.state
+            snake = _reverse_snake(snake)
+            next_direction = self._resolve_direction(snake.direction, snake)
+            if next_direction is None:
+                self.state = models.GameState(
+                    board_width=self.state.board_width,
+                    board_height=self.state.board_height,
+                    snake=snake,
+                    foods=self.state.foods,
+                    score=self.state.score,
+                    status=models.GameStatus.RUNNING,
+                )
+                return self.state
 
         new_head = snake.head.moved(next_direction)
         ate_food = new_head in self.state.foods
@@ -229,11 +250,13 @@ class SnakeGame:
     def _resolve_direction(
         self,
         desired: models.Direction,
+        snake: models.Snake,
     ) -> models.Direction | None:
         """Return a safe direction, turning away from walls or self.
 
         Args:
             desired: Direction the snake intends to move next.
+            snake: Snake state to evaluate moves from.
 
         Returns:
             `desired` if safe, otherwise the first safe fallback direction, or
@@ -241,13 +264,16 @@ class SnakeGame:
         """
         candidates = (desired, *_turn_candidates(desired))
         for candidate in candidates:
-            if self._is_safe_move(candidate):
+            if self._is_safe_move(candidate, snake):
                 return candidate
         return None
 
-    def _is_safe_move(self, direction: models.Direction) -> bool:
+    def _is_safe_move(
+        self,
+        direction: models.Direction,
+        snake: models.Snake,
+    ) -> bool:
         """Return whether moving one step in `direction` avoids collisions."""
-        snake = self.state.snake
         new_head = snake.head.moved(direction)
         if (
             new_head.x < 0
