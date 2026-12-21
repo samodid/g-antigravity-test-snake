@@ -1,0 +1,46 @@
+"""Configuration defaults and validation for the Snake game."""
+
+import dataclasses
+
+DEFAULT_BOARD_WIDTH = 20
+DEFAULT_BOARD_HEIGHT = 15
+DEFAULT_INITIAL_LENGTH = 3
+DEFAULT_TICK_RATE_HZ = 8.0
+DEFAULT_FOOD_COUNT = 10
+
+
+@dataclasses.dataclass(frozen=True)
+class GameConfig:
+    """Immutable configuration for a Snake game session.
+
+    Attributes:
+        board_width: Number of playable columns on the board.
+        board_height: Number of playable rows on the board.
+        initial_length: Starting number of segments in the snake body.
+        tick_rate_hz: Simulation updates per second.
+        food_count: Target number of food points kept on the board at once.
+    """
+
+    board_width: int = DEFAULT_BOARD_WIDTH
+    board_height: int = DEFAULT_BOARD_HEIGHT
+    initial_length: int = DEFAULT_INITIAL_LENGTH
+    tick_rate_hz: float = DEFAULT_TICK_RATE_HZ
+    food_count: int = DEFAULT_FOOD_COUNT
+
+    def __post_init__(self) -> None:
+        """Validate configuration invariants.
+
+        Raises:
+            ValueError: If any dimension, length, rate, or food count is
+                invalid.
+        """
+        if self.board_width < 4 or self.board_height < 4:
+            raise ValueError("Board dimensions must be at least 4x4.")
+        if self.initial_length < 1 or self.initial_length >= self.board_width:
+            raise ValueError(
+                "initial_length must be >= 1 and smaller than board_width."
+            )
+        if self.tick_rate_hz <= 0:
+            raise ValueError("tick_rate_hz must be positive.")
+        if self.food_count < 1:
+            raise ValueError("food_count must be at least 1.")
