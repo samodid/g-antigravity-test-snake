@@ -9,7 +9,7 @@ DEFAULT_BOARD_HEIGHT = 30
 DEFAULT_INITIAL_LENGTH = 3
 DEFAULT_TICK_RATE_HZ = 8.0
 DEFAULT_FOOD_COUNT = 20
-DEFAULT_ALIVE_FOOD_COUNT = 4
+DEFAULT_FOOD_EVOLVE_SECONDS = 15.0
 DEFAULT_POISON_SLOW_SECONDS = 5.0
 DEFAULT_AI_MISTAKE_RATE = 0.4
 
@@ -23,10 +23,10 @@ class GameConfig:
         board_height: Number of playable rows on the board.
         initial_length: Starting number of segments in the snake body.
         tick_rate_hz: Simulation updates per second.
-        food_count: Target total number of food points on the board (shared
-            running food plus static food split between player and AI snakes).
-        alive_food_count: Target number of shared running food points that
-            move and try to escape from both snakes (edible by either snake).
+        food_count: Target total number of food points on the board (starts as
+            static food split between player and AI snakes).
+        food_evolve_seconds: Seconds a static food point can remain uneaten
+            before evolving into shared running food (`@`).
         poison_slow_seconds: Duration a snake moves at half speed after eating
             an opponent's food point.
         ai_mistake_rate: Probability (0.0 to 1.0) that the AI picks a
@@ -39,7 +39,7 @@ class GameConfig:
     initial_length: int = DEFAULT_INITIAL_LENGTH
     tick_rate_hz: float = DEFAULT_TICK_RATE_HZ
     food_count: int = DEFAULT_FOOD_COUNT
-    alive_food_count: int = DEFAULT_ALIVE_FOOD_COUNT
+    food_evolve_seconds: float = DEFAULT_FOOD_EVOLVE_SECONDS
     poison_slow_seconds: float = DEFAULT_POISON_SLOW_SECONDS
     ai_mistake_rate: float = DEFAULT_AI_MISTAKE_RATE
     scoring: scoring.ScoreConfig = dataclasses.field(
@@ -63,8 +63,8 @@ class GameConfig:
             raise ValueError("tick_rate_hz must be positive.")
         if self.food_count < 1:
             raise ValueError("food_count must be at least 1.")
-        if self.alive_food_count < 0:
-            raise ValueError("alive_food_count cannot be negative.")
+        if self.food_evolve_seconds <= 0:
+            raise ValueError("food_evolve_seconds must be positive.")
         if self.poison_slow_seconds < 0:
             raise ValueError("poison_slow_seconds cannot be negative.")
         if not 0.0 <= self.ai_mistake_rate <= 1.0:

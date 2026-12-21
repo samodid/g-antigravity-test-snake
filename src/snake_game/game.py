@@ -128,7 +128,7 @@ class SnakeGame:
             direction=models.Direction.LEFT,
         )
 
-        player_target, ai_target, alive_target = self._food_targets(has_ai=True)
+        player_target, ai_target = self._food_targets(has_ai=True)
         snakes_occupied = set(player_body) | set(ai_body)
         player_foods = self._spawn_foods(
             occupied=snakes_occupied,
@@ -140,10 +140,12 @@ class SnakeGame:
             existing_foods=frozenset(),
             target_count=ai_target,
         )
-        alive_foods = self._spawn_foods(
-            occupied=snakes_occupied | player_foods | ai_foods,
-            existing_foods=frozenset(),
-            target_count=alive_target,
+        initial_ages = tuple(
+            (pos, 0.0)
+            for pos in sorted(
+                player_foods | ai_foods,
+                key=lambda p: (p.y, p.x),
+            )
         )
 
         self._pending_directions.clear()
@@ -159,7 +161,8 @@ class SnakeGame:
             player_score=scoring.SnakeScore(),
             ai_score_details=scoring.SnakeScore(),
             ai_foods=ai_foods,
-            alive_foods=alive_foods,
+            alive_foods=frozenset(),
+            food_ages=initial_ages,
             food_move_tick=False,
             player_slow_remaining=0.0,
             ai_slow_remaining=0.0,
@@ -230,6 +233,11 @@ class SnakeGame:
         player_foods = self.state.foods
         ai_foods = self.state.ai_foods
         alive_foods = self.state.alive_foods
+        prior_ages = dict(self.state.food_ages)
+        aged_static = {
+            pos: prior_ages.get(pos, 0.0) + elapsed
+            for pos in (player_foods | ai_foods)
+        }
         food_move_tick = self.state.food_move_tick
         player_score = self.state.player_score
         ai_score_details = self.state.ai_score_details
@@ -239,9 +247,7 @@ class SnakeGame:
         ai_skip = self.state.ai_skip_next_tick
 
         has_ai = ai_snake is not None
-        player_target, ai_target, alive_target = self._food_targets(
-            has_ai=has_ai
-        )
+        player_target, ai_target = self._food_targets(has_ai=has_ai)
         board_cells = self.state.board_width * self.state.board_height
 
         player_moves, player_slow, player_skip = _consume_slow_tick(
@@ -274,7 +280,6 @@ class SnakeGame:
                 shared_foods=alive_foods,
                 own_target=player_target,
                 opponent_target=ai_target,
-                shared_target=alive_target,
                 other_body=ai_body,
             )
             player_score = self._update_score(
@@ -328,7 +333,6 @@ class SnakeGame:
                     shared_foods=alive_foods,
                     own_target=ai_target,
                     opponent_target=player_target,
-                    shared_target=alive_target,
                     other_body=player_body,
                 )
                 ai_score_details = self._update_score(
@@ -350,18 +354,24 @@ class SnakeGame:
                 ):
                     new_status = models.GameStatus.WON
 
-        if (
-            new_status is models.GameStatus.RUNNING
-            and food_move_tick
-            and alive_foods
-        ):
-            alive_foods = self._move_alive_foods(
-                player=new_player,
-                ai_snake=new_ai,
-                player_foods=player_foods,
-                ai_foods=ai_foods,
-                alive_foods=alive_foods,
+        next_food_ages: tuple[tuple[models.Position, float], ...] = ()
+        if new_status is models.GameStatus.RUNNING:
+            player_foods, ai_foods, alive_foods, next_food_ages = (
+                self._evolve_aged_foods(
+                    player_foods=player_foods,
+                    ai_foods=ai_foods,
+                    alive_foods=alive_foods,
+                    aged_static=aged_static,
+                )
             )
+            if food_move_tick and alive_foods:
+                alive_foods = self._move_alive_foods(
+                    player=new_player,
+                    ai_snake=new_ai,
+                    player_foods=player_foods,
+                    ai_foods=ai_foods,
+                    alive_foods=alive_foods,
+                )
 
         self.state = models.GameState(
             board_width=self.state.board_width,
@@ -376,6 +386,7 @@ class SnakeGame:
             ai_score_details=ai_score_details,
             ai_foods=ai_foods,
             alive_foods=alive_foods,
+            food_ages=next_food_ages,
             food_move_tick=not food_move_tick,
             player_slow_remaining=player_slow,
             ai_slow_remaining=ai_slow,
@@ -460,13 +471,51 @@ class SnakeGame:
                 self.set_direction(direction)
         return False
 
-    def _food_targets(self, *, has_ai: bool) -> tuple[int, int, int]:
-        """Return target (player_static, ai_static, shared_alive) counts."""
-        alive_target = min(self.config.alive_food_count, self.config.food_count)
-        static_total = self.config.food_count - alive_target
+    def _food_targets(self, *, has_ai: bool) -> tuple[int, int]:
+        """Return target (player_static, ai_static) food counts."""
         if not has_ai:
-            return static_total, 0, alive_target
-        return (static_total + 1) // 2, static_total // 2, alive_target
+            return self.config.food_count, 0
+        return (self.config.food_count + 1) // 2, self.config.food_count // 2
+
+    def _evolve_aged_foods(
+        self,
+        player_foods: frozenset[models.Position],
+        ai_foods: frozenset[models.Position],
+        alive_foods: frozenset[models.Position],
+        aged_static: dict[models.Position, float],
+    ) -> tuple[
+        frozenset[models.Position],
+        frozenset[models.Position],
+        frozenset[models.Position],
+        tuple[tuple[models.Position, float], ...],
+    ]:
+        """Evolve static foods uneaten for `food_evolve_seconds` into `@`."""
+        player_set = set(player_foods)
+        ai_set = set(ai_foods)
+        alive_set = set(alive_foods)
+        next_ages: dict[models.Position, float] = {}
+
+        for pos in sorted(player_set | ai_set, key=lambda p: (p.y, p.x)):
+            age = aged_static.get(pos, 0.0)
+            if age >= self.config.food_evolve_seconds:
+                player_set.discard(pos)
+                ai_set.discard(pos)
+                alive_set.add(pos)
+            else:
+                next_ages[pos] = age
+
+        ordered_ages = tuple(
+            sorted(
+                next_ages.items(),
+                key=lambda item: (item[0].y, item[0].x),
+            )
+        )
+        return (
+            frozenset(player_set),
+            frozenset(ai_set),
+            frozenset(alive_set),
+            ordered_ages,
+        )
 
     def _move_alive_foods(
         self,
@@ -578,7 +627,6 @@ class SnakeGame:
         shared_foods: frozenset[models.Position],
         own_target: int,
         opponent_target: int,
-        shared_target: int,
         other_body: set[models.Position],
     ) -> tuple[
         models.Snake,
@@ -631,31 +679,73 @@ class SnakeGame:
 
         if ate_own:
             new_body = (new_head, *snake.body)
+            remaining_own = own_foods - {new_head}
+            slots = max(
+                0,
+                self.config.food_count
+                - len(remaining_own)
+                - len(opponent_foods)
+                - len(shared_foods),
+            )
             new_own_foods = self._spawn_foods(
                 occupied=(
                     set(new_body) | other_body | opponent_foods | shared_foods
                 ),
-                existing_foods=own_foods - {new_head},
-                target_count=own_target,
+                existing_foods=remaining_own,
+                target_count=min(own_target, len(remaining_own) + slots),
             )
         elif ate_shared:
             new_body = (new_head, *snake.body)
-            new_shared_foods = self._spawn_foods(
-                occupied=(
-                    set(new_body) | other_body | own_foods | opponent_foods
-                ),
-                existing_foods=shared_foods - {new_head},
-                target_count=shared_target,
+            new_shared_foods = shared_foods - {new_head}
+            slots = max(
+                0,
+                self.config.food_count
+                - len(own_foods)
+                - len(opponent_foods)
+                - len(new_shared_foods),
             )
+            if slots > 0:
+                own_deficit = max(0, own_target - len(own_foods))
+                opp_deficit = max(0, opponent_target - len(opponent_foods))
+                if own_deficit >= opp_deficit and own_deficit > 0:
+                    new_own_foods = self._spawn_foods(
+                        occupied=(
+                            set(new_body)
+                            | other_body
+                            | opponent_foods
+                            | new_shared_foods
+                        ),
+                        existing_foods=own_foods,
+                        target_count=len(own_foods) + 1,
+                    )
+                elif opp_deficit > 0:
+                    new_opponent_foods = self._spawn_foods(
+                        occupied=(
+                            set(new_body)
+                            | other_body
+                            | own_foods
+                            | new_shared_foods
+                        ),
+                        existing_foods=opponent_foods,
+                        target_count=len(opponent_foods) + 1,
+                    )
         elif ate_poison:
             if len(snake.body) >= 2:
                 new_body = (new_head, *snake.body[:-2])
             else:
                 new_body = (new_head,)
+            remaining_opp = opponent_foods - {new_head}
+            slots = max(
+                0,
+                self.config.food_count
+                - len(own_foods)
+                - len(remaining_opp)
+                - len(shared_foods),
+            )
             new_opponent_foods = self._spawn_foods(
                 occupied=set(new_body) | other_body | own_foods | shared_foods,
-                existing_foods=opponent_foods - {new_head},
-                target_count=opponent_target,
+                existing_foods=remaining_opp,
+                target_count=min(opponent_target, len(remaining_opp) + slots),
             )
         else:
             new_body = (new_head, *snake.body[:-1])

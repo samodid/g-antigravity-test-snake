@@ -102,7 +102,8 @@ class GameState:
         player_score: Detailed score breakdown for the player snake.
         ai_score_details: Detailed score breakdown for the computer snake.
         ai_foods: Active static food positions belonging to the computer snake.
-        alive_foods: Shared running food positions edible by both snakes.
+        alive_foods: Shared running food positions evolved from uneaten food.
+        food_ages: Elapsed seconds each static food has remained uneaten.
         food_move_tick: Alternates each tick so alive food moves at half speed.
         player_slow_remaining: Remaining poison slowdown seconds for player.
         ai_slow_remaining: Remaining poison slowdown seconds for computer.
@@ -128,6 +129,7 @@ class GameState:
     alive_foods: frozenset[Position] = dataclasses.field(
         default_factory=frozenset
     )
+    food_ages: tuple[tuple[Position, float], ...] = ()
     food_move_tick: bool = False
     player_slow_remaining: float = 0.0
     ai_slow_remaining: float = 0.0

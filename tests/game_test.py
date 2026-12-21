@@ -51,9 +51,11 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(food_count=0)
 
-    def test_negative_alive_food_count_raises(self) -> None:
+    def test_non_positive_food_evolve_seconds_raises(self) -> None:
         with self.assertRaises(ValueError):
-            config.GameConfig(alive_food_count=-1)
+            config.GameConfig(food_evolve_seconds=0)
+        with self.assertRaises(ValueError):
+            config.GameConfig(food_evolve_seconds=-1.0)
 
     def test_negative_poison_slow_seconds_raises(self) -> None:
         with self.assertRaises(ValueError):
@@ -76,7 +78,6 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=5,
                 initial_length=4,
                 food_count=10,
-                alive_food_count=4,
             ),
             rng=random.Random(42),
         )
@@ -89,13 +90,11 @@ class SnakeGameTest(unittest.TestCase):
         self.assertTrue(
             set(state.snake.body).isdisjoint(set(state.ai_snake.body))
         )
-        self.assertEqual(len(state.foods), 3)
-        self.assertEqual(len(state.ai_foods), 3)
-        self.assertEqual(len(state.alive_foods), 4)
+        self.assertEqual(len(state.foods), 5)
+        self.assertEqual(len(state.ai_foods), 5)
+        self.assertEqual(state.alive_foods, frozenset())
         self.assertTrue(state.foods.isdisjoint(state.ai_foods))
-        self.assertTrue(state.foods.isdisjoint(state.alive_foods))
-        self.assertTrue(state.ai_foods.isdisjoint(state.alive_foods))
-        for food in state.foods | state.ai_foods | state.alive_foods:
+        for food in state.foods | state.ai_foods:
             self.assertNotIn(food, state.snake.body)
             self.assertNotIn(food, state.ai_snake.body)
             self.assertGreaterEqual(food.x, 0)
@@ -270,7 +269,6 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=8,
                 initial_length=3,
                 food_count=10,
-                alive_food_count=0,
             ),
             rng=random.Random(0),
         )
@@ -503,7 +501,6 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=4,
                 initial_length=2,
                 food_count=1,
-                alive_food_count=0,
             ),
             rng=random.Random(0),
         )
@@ -596,7 +593,6 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=8,
                 initial_length=2,
                 food_count=2,
-                alive_food_count=0,
                 ai_mistake_rate=0.0,
             ),
             rng=random.Random(0),
@@ -671,7 +667,6 @@ class SnakeGameTest(unittest.TestCase):
             initial_length=3,
             tick_rate_hz=2.0,
             food_count=2,
-            alive_food_count=0,
             poison_slow_seconds=5.0,
         )
         session = game.SnakeGame(cfg, rng=random.Random(0))
@@ -781,6 +776,47 @@ class SnakeGameTest(unittest.TestCase):
         self.assertNotEqual(state.snake.head, prev_player)
         self.assertNotEqual(state.ai_snake.head, prev_ai)
 
+    def test_static_food_evolves_into_running_food_after_15_seconds(
+        self,
+    ) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+                food_evolve_seconds=15.0,
+            ),
+            rng=random.Random(0),
+        )
+        p_food = models.Position(8, 8)
+        ai_food = models.Position(8, 1)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(2, 5), models.Position(1, 5)),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({p_food}),
+            ai_foods=frozenset({ai_food}),
+            alive_foods=frozenset(),
+            food_ages=((ai_food, 0.0), (p_food, 0.0)),
+            food_move_tick=True,
+            status=models.GameStatus.RUNNING,
+        )
+        # After 14.0s, both foods remain static.
+        state = session.step(dt=14.0)
+        self.assertEqual(state.foods, frozenset({p_food}))
+        self.assertEqual(state.ai_foods, frozenset({ai_food}))
+        self.assertEqual(state.alive_foods, frozenset())
+
+        # After 1.0s more (total 15.0s), both evolve into shared running food.
+        state = session.step(dt=1.0)
+        self.assertEqual(state.foods, frozenset())
+        self.assertEqual(state.ai_foods, frozenset())
+        self.assertEqual(state.alive_foods, frozenset({p_food, ai_food}))
+
     def test_alive_food_escapes_away_from_hunting_snake(self) -> None:
         session = game.SnakeGame(
             config.GameConfig(
@@ -788,7 +824,6 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=10,
                 initial_length=2,
                 food_count=2,
-                alive_food_count=1,
             ),
             rng=random.Random(0),
         )
@@ -820,7 +855,6 @@ class SnakeGameTest(unittest.TestCase):
                 board_height=10,
                 initial_length=2,
                 food_count=4,
-                alive_food_count=2,
                 ai_mistake_rate=0.0,
             ),
             rng=random.Random(0),
@@ -858,9 +892,10 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.ai_score, 102)
         self.assertEqual(state.player_slow_remaining, 0.0)
         self.assertEqual(state.ai_slow_remaining, 0.0)
-        self.assertEqual(len(state.alive_foods), 2)
-        self.assertTrue(state.alive_foods.isdisjoint(state.foods))
-        self.assertTrue(state.alive_foods.isdisjoint(state.ai_foods))
+        # Eaten running foods are replaced by fresh static foods (total 4).
+        self.assertEqual(state.alive_foods, frozenset())
+        self.assertEqual(len(state.foods) + len(state.ai_foods), 4)
+        self.assertTrue(state.foods.isdisjoint(state.ai_foods))
 
     def test_poison_keeps_single_segment_snake_alive(self) -> None:
         session = game.SnakeGame(

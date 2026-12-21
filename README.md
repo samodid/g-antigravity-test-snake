@@ -54,12 +54,14 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 ```
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
-`--alive-food-count`, `--points-per-food`, `--length-bonus`, `--streak-bonus`,
-`--streak-window`, `--poison-penalty`, `--poison-slow-seconds`,
-`--ai-mistake-rate`, `--seed`, `--ascii-preview`. By default, 10 food points
-are kept on the map simultaneously: 3 static `*` for you, 3 static `$` for the
-AI, and 4 shared running `@` points that flee from both snakes at half speed
-and can be safely eaten by either snake. Eating an opponent's static food
+`--food-evolve-seconds`, `--points-per-food`, `--running-food-multiplier`,
+`--length-bonus`, `--streak-bonus`, `--streak-window`, `--poison-penalty`,
+`--poison-slow-seconds`, `--ai-mistake-rate`, `--seed`, `--ascii-preview`.
+The board starts with static food split evenly between you (`*`) and the AI
+(`$`), with no running food. Any static food left uneaten for 15 seconds
+evolves into a shared running food (`@`) worth 10x base points that flees from
+both snakes at half speed and can be safely eaten by either snake. Eating an
+opponent's static food
 is poisonous: it shrinks the snake by 1 segment (minimum 1), deducts score,
 breaks streaks, and slows that snake 2x for 5 seconds (eating its own food
 clears the slowdown immediately). The AI snake intentionally makes occasional
