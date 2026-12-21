@@ -3,6 +3,8 @@
 import dataclasses
 import enum
 
+from snake_game import scoring
+
 
 class Direction(enum.Enum):
     """Cardinal movement directions on the game grid."""
@@ -93,10 +95,12 @@ class GameState:
         board_height: Number of rows on the board.
         snake: Current player snake state.
         foods: Set of active food positions currently on the board.
-        score: Current player score.
+        score: Current player total score.
         status: Lifecycle status of the game.
         ai_snake: Optional computer-controlled snake state.
-        ai_score: Current computer snake score.
+        ai_score: Current computer snake total score.
+        player_score: Detailed score breakdown for the player snake.
+        ai_score_details: Detailed score breakdown for the computer snake.
     """
 
     board_width: int
@@ -107,6 +111,12 @@ class GameState:
     status: GameStatus = GameStatus.READY
     ai_snake: Snake | None = None
     ai_score: int = 0
+    player_score: scoring.SnakeScore = dataclasses.field(
+        default_factory=scoring.SnakeScore
+    )
+    ai_score_details: scoring.SnakeScore = dataclasses.field(
+        default_factory=scoring.SnakeScore
+    )
 
 
 @dataclasses.dataclass(frozen=True)

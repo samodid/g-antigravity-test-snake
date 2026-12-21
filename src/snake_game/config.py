@@ -2,6 +2,8 @@
 
 import dataclasses
 
+from snake_game import scoring
+
 DEFAULT_BOARD_WIDTH = 20
 DEFAULT_BOARD_HEIGHT = 15
 DEFAULT_INITIAL_LENGTH = 3
@@ -19,6 +21,7 @@ class GameConfig:
         initial_length: Starting number of segments in the snake body.
         tick_rate_hz: Simulation updates per second.
         food_count: Target number of food points kept on the board at once.
+        scoring: Score calculation rules applied independently to each snake.
     """
 
     board_width: int = DEFAULT_BOARD_WIDTH
@@ -26,6 +29,9 @@ class GameConfig:
     initial_length: int = DEFAULT_INITIAL_LENGTH
     tick_rate_hz: float = DEFAULT_TICK_RATE_HZ
     food_count: int = DEFAULT_FOOD_COUNT
+    scoring: scoring.ScoreConfig = dataclasses.field(
+        default_factory=scoring.ScoreConfig
+    )
 
     def __post_init__(self) -> None:
         """Validate configuration invariants.

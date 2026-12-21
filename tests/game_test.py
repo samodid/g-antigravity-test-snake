@@ -128,7 +128,10 @@ class SnakeGameTest(unittest.TestCase):
             status=models.GameStatus.RUNNING,
         )
         state = session.step()
-        self.assertEqual(state.score, 1)
+        self.assertEqual(state.score, 12)
+        self.assertEqual(state.player_score.food_eaten, 1)
+        self.assertEqual(state.player_score.food_points, 10)
+        self.assertEqual(state.player_score.length_bonus, 2)
         self.assertEqual(len(state.snake.body), 4)
         self.assertEqual(state.snake.head, next_cell)
         self.assertEqual(len(state.foods), 10)
@@ -148,14 +151,14 @@ class SnakeGameTest(unittest.TestCase):
                 direction=models.Direction.RIGHT,
             ),
             foods=frozenset({models.Position(0, 0)}),
-            score=2,
+            score=0,
             status=models.GameStatus.RUNNING,
         )
         state = session.step()
         self.assertEqual(state.status, models.GameStatus.RUNNING)
         self.assertEqual(state.snake.direction, models.Direction.DOWN)
         self.assertEqual(state.snake.head, models.Position(3, 2))
-        self.assertEqual(state.score, 2)
+        self.assertEqual(state.score, 0)
 
     def test_step_corner_wall_collision_picks_open_direction(self) -> None:
         session = game.SnakeGame(
@@ -357,7 +360,8 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.status, models.GameStatus.RUNNING)
         self.assertEqual(state.snake.direction, models.Direction.DOWN)
         self.assertEqual(state.snake.head, models.Position(3, 2))
-        self.assertEqual(state.score, 1)
+        self.assertEqual(state.score, 12)
+        self.assertEqual(state.player_score.food_eaten, 1)
         self.assertEqual(len(state.snake.body), 3)
         self.assertEqual(len(state.foods), 1)
 
@@ -386,7 +390,8 @@ class SnakeGameTest(unittest.TestCase):
         state = session.step()
         self.assertEqual(state.status, models.GameStatus.WON)
         self.assertEqual(state.foods, frozenset())
-        self.assertEqual(state.score, 11)
+        self.assertEqual(state.player_score.food_eaten, 1)
+        self.assertEqual(state.score, 38)
 
     def test_toggle_pause_freezes_step(self) -> None:
         session = game.SnakeGame(rng=random.Random(0))
@@ -454,7 +459,10 @@ class SnakeGameTest(unittest.TestCase):
         state = session.step()
         assert state.ai_snake is not None
         self.assertEqual(state.ai_snake.head, models.Position(4, 6))
-        self.assertEqual(state.ai_score, 1)
+        self.assertEqual(state.ai_score, 12)
+        self.assertEqual(state.ai_score_details.food_eaten, 1)
+        self.assertEqual(state.ai_score_details.food_points, 10)
+        self.assertEqual(state.ai_score_details.length_bonus, 2)
         self.assertEqual(len(state.ai_snake.body), 3)
         self.assertEqual(len(state.foods), 1)
 

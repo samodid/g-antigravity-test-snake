@@ -69,8 +69,31 @@ class FormatBoardTest(unittest.TestCase):
         lines = rendered.splitlines()
         self.assertEqual(lines[2], "|     o >   |")
         self.assertEqual(lines[3], "|   X x     |")
-        self.assertIn("You: 1 (len 2) | AI: 2 (len 2)", rendered)
+        self.assertIn("You: 1 (food:0 len:2 strk:0)", rendered)
+        self.assertIn("AI: 2 (food:0 len:2 strk:0)", rendered)
+        self.assertIn("Leader: AI leads | Status: RUNNING", rendered)
         self.assertIn("X + x = AI", rendered)
+
+    def test_won_banner_announces_leader(self) -> None:
+        state = models.GameState(
+            board_width=4,
+            board_height=4,
+            snake=models.Snake(
+                body=(models.Position(1, 1),),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(2, 2),),
+                direction=models.Direction.LEFT,
+            ),
+            score=25,
+            ai_score=40,
+            status=models.GameStatus.WON,
+        )
+        self.assertIn(
+            "*** AI WINS! (AI 40 vs You 25) ***",
+            renderer.format_board(state),
+        )
 
     def test_head_glyph_tracks_direction(self) -> None:
         expected = {

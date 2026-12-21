@@ -8,6 +8,7 @@ import sys
 from snake_game import config
 from snake_game import game
 from snake_game import renderer
+from snake_game import scoring
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -44,6 +45,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Food points shown simultaneously (default: %(default)s).",
     )
     parser.add_argument(
+        "--points-per-food",
+        type=int,
+        default=scoring.DEFAULT_POINTS_PER_FOOD,
+        help="Base points per food eaten (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--length-bonus",
+        type=int,
+        default=scoring.DEFAULT_LENGTH_BONUS_PER_SEGMENT,
+        help="Bonus points per segment grown (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--streak-bonus",
+        type=int,
+        default=scoring.DEFAULT_STREAK_BONUS,
+        help="Extra points per active streak step (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--streak-window",
+        type=int,
+        default=scoring.DEFAULT_STREAK_WINDOW_TICKS,
+        help="Ticks allowed between foods for streaks (default: %(default)s).",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=None,
@@ -68,11 +93,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = build_parser().parse_args(argv)
     try:
+        score_config = scoring.ScoreConfig(
+            points_per_food=args.points_per_food,
+            length_bonus_per_segment=args.length_bonus,
+            streak_bonus=args.streak_bonus,
+            streak_window_ticks=args.streak_window,
+        )
         game_config = config.GameConfig(
             board_width=args.width,
             board_height=args.height,
             tick_rate_hz=args.tick_rate,
             food_count=args.food_count,
+            scoring=score_config,
         )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)

@@ -5,6 +5,7 @@ from typing import Any
 from typing import Protocol
 
 from snake_game import models
+from snake_game import scoring
 
 CORNER_CHAR = "+"
 HORIZONTAL_BORDER_CHAR = "-"
@@ -105,18 +106,42 @@ def format_board(state: models.GameState) -> str:
             f"Food: {len(state.foods)} | Status: {status_label}"
         )
     else:
+        p_info = state.player_score
+        a_info = state.ai_score_details
         lines.append(
-            f"You: {state.score} (len {len(state.snake.body)}) | "
-            f"AI: {state.ai_score} (len {len(state.ai_snake.body)}) | "
-            f"Food: {len(state.foods)} | Status: {status_label}"
+            f"You: {state.score} "
+            f"(food:{p_info.food_eaten} len:{len(state.snake.body)} "
+            f"strk:{p_info.streak}) | "
+            f"AI: {state.ai_score} "
+            f"(food:{a_info.food_eaten} len:{len(state.ai_snake.body)} "
+            f"strk:{a_info.streak}) | "
+            f"Food: {len(state.foods)}"
         )
+        leader = scoring.leader_label(state.score, state.ai_score)
+        lines.append(f"Leader: {leader} | Status: {status_label}")
         lines.append("Legend: ^/v/</> + o = You | X + x = AI | * = Food")
     lines.append("Controls: Arrows/WASD move | P pause | R restart | Q quit")
 
     if state.status is models.GameStatus.GAME_OVER:
         lines.append("*** GAME OVER *** Press R to restart or Q to quit.")
     elif state.status is models.GameStatus.WON:
-        lines.append("*** YOU WIN! *** Press R to restart or Q to quit.")
+        if state.ai_snake is None:
+            lines.append("*** YOU WIN! *** Press R to restart or Q to quit.")
+        elif state.score > state.ai_score:
+            lines.append(
+                f"*** YOU WIN! (You {state.score} vs AI {state.ai_score}) *** "
+                "Press R to restart or Q to quit."
+            )
+        elif state.ai_score > state.score:
+            lines.append(
+                f"*** AI WINS! (AI {state.ai_score} vs You {state.score}) *** "
+                "Press R to restart or Q to quit."
+            )
+        else:
+            lines.append(
+                f"*** DRAW! (You {state.score} vs AI {state.ai_score}) *** "
+                "Press R to restart or Q to quit."
+            )
     elif state.status is models.GameStatus.PAUSED:
         lines.append("*** PAUSED *** Press P to resume.")
     elif state.status is models.GameStatus.READY:

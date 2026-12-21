@@ -20,11 +20,14 @@ and modern `src`-layout packaging practices.
 │       ├── game.py          # Core game logic and state transitions
 │       ├── main.py          # CLI entry point
 │       ├── models.py        # Domain data structures (Direction, Position, Snake)
-│       └── renderer.py      # Renderer protocol and terminal stub
+│       ├── renderer.py      # Renderer protocol and terminal stub
+│       └── scoring.py       # Configurable per-snake score calculation
 └── tests/
     ├── __init__.py
     ├── game_test.py         # Unit tests for game orchestration
-    └── models_test.py       # Unit tests for domain models
+    ├── models_test.py       # Unit tests for domain models
+    ├── renderer_test.py     # Unit tests for ASCII rendering
+    └── scoring_test.py      # Unit tests for score calculation
 ```
 
 ## Conventions Applied
@@ -51,10 +54,21 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 ```
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
+`--points-per-food`, `--length-bonus`, `--streak-bonus`, `--streak-window`,
 `--seed`, `--ascii-preview`. By default, 10 food points (`*`) are kept on the
 map simultaneously. The snake is immortal: it automatically turns to a safe
 direction when blocked, and swaps its head and tail to continue if trapped with
 no way to turn.
+
+### Score Calculation
+
+Each snake's score is tracked independently using `scoring.ScoreConfig`:
+
+- **Food points**: `points_per_food` (default `10`) per food eaten.
+- **Length bonus**: `length_bonus_per_segment` (default `2`) per segment grown
+  beyond `initial_length`.
+- **Streak bonus**: `streak_bonus * (streak - 1)` (default `5` per step) for
+  eating food again within `streak_window_ticks` (default `10`) ticks.
 
 ### Controls
 

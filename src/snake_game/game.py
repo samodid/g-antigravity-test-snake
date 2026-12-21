@@ -8,6 +8,7 @@ import time
 from snake_game import config
 from snake_game import models
 from snake_game import renderer as renderer_lib
+from snake_game import scoring
 
 _CLOCKWISE_DIRECTIONS = (
     models.Direction.UP,
@@ -120,6 +121,8 @@ class SnakeGame:
             status=models.GameStatus.READY,
             ai_snake=ai_snake,
             ai_score=0,
+            player_score=scoring.SnakeScore(),
+            ai_score_details=scoring.SnakeScore(),
         )
         return self.state
 
@@ -163,8 +166,8 @@ class SnakeGame:
         player = self.state.snake
         ai_snake = self.state.ai_snake
         foods = self.state.foods
-        score = self.state.score
-        ai_score = self.state.ai_score
+        player_score = self.state.player_score
+        ai_score_details = self.state.ai_score_details
         board_cells = self.state.board_width * self.state.board_height
 
         desired_direction = self._pending_direction or player.direction
@@ -177,8 +180,11 @@ class SnakeGame:
             foods=foods,
             other_body=ai_body,
         )
-        if ate_food:
-            score += 1
+        player_score = self._update_score(
+            current=player_score,
+            ate_food=ate_food,
+            snake_length=len(new_player.body),
+        )
 
         new_status = (
             models.GameStatus.WON
@@ -200,8 +206,11 @@ class SnakeGame:
                 foods=foods,
                 other_body=player_body,
             )
-            if ai_ate_food:
-                ai_score += 1
+            ai_score_details = self._update_score(
+                current=ai_score_details,
+                ate_food=ai_ate_food,
+                snake_length=len(new_ai.body),
+            )
             if (
                 ai_ate_food
                 and len(new_player.body) + len(new_ai.body) >= board_cells
@@ -213,10 +222,12 @@ class SnakeGame:
             board_height=self.state.board_height,
             snake=new_player,
             foods=foods,
-            score=score,
+            score=player_score.total,
             status=new_status,
             ai_snake=new_ai,
-            ai_score=ai_score,
+            ai_score=ai_score_details.total,
+            player_score=player_score,
+            ai_score_details=ai_score_details,
         )
         return self.state
 
@@ -267,6 +278,28 @@ class SnakeGame:
                 next_tick = max(next_tick + tick_interval, time.monotonic())
         finally:
             ui.close()
+
+    def _update_score(
+        self,
+        current: scoring.SnakeScore,
+        *,
+        ate_food: bool,
+        snake_length: int,
+    ) -> scoring.SnakeScore:
+        """Compute a snake's updated score after a single simulation tick."""
+        if ate_food:
+            return scoring.record_food_eaten(
+                current,
+                snake_length=snake_length,
+                initial_length=self.config.initial_length,
+                score_config=self.config.scoring,
+            )
+        return scoring.record_tick_without_food(
+            current,
+            snake_length=snake_length,
+            initial_length=self.config.initial_length,
+            score_config=self.config.scoring,
+        )
 
     def _advance_snake(
         self,
