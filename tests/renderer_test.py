@@ -84,6 +84,35 @@ class FormatBoardTest(unittest.TestCase):
         )
         self.assertIn("!=Kamikaze", rendered)
 
+    def test_format_board_color_applies_ansi_codes(self) -> None:
+        state = models.GameState(
+            board_width=5,
+            board_height=4,
+            snake=models.Snake(
+                body=(models.Position(3, 1), models.Position(2, 1)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(1, 2), models.Position(2, 2)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(4, 3)}),
+            ai_foods=frozenset({models.Position(0, 0)}),
+            alive_foods=frozenset({models.Position(0, 3)}),
+            kamikaze_foods=frozenset({models.Position(4, 0)}),
+            status=models.GameStatus.RUNNING,
+        )
+        colored = renderer.format_board(state, color=True)
+        # Player blue, AI purple (magenta), food green/yellow/cyan/red.
+        self.assertIn("\x1b[1;34m>\x1b[0m", colored)
+        self.assertIn("\x1b[34mo\x1b[0m", colored)
+        self.assertIn("\x1b[1;35mX\x1b[0m", colored)
+        self.assertIn("\x1b[35mx\x1b[0m", colored)
+        self.assertIn("\x1b[32m*\x1b[0m", colored)
+        self.assertIn("\x1b[33m$\x1b[0m", colored)
+        self.assertIn("\x1b[1;36m@\x1b[0m", colored)
+        self.assertIn("\x1b[1;31m!\x1b[0m", colored)
+
     def test_won_banner_announces_leader(self) -> None:
         state = models.GameState(
             board_width=4,

@@ -139,6 +139,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the initial ASCII board and exit.",
     )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Disable ANSI/curses terminal colors.",
+    )
     return parser
 
 
@@ -183,8 +188,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     rng = random.Random(args.seed) if args.seed is not None else None
     session = game.SnakeGame(game_config=game_config, rng=rng)
 
+    use_color = not args.no_color
     if args.ascii_preview or not sys.stdin.isatty() or not sys.stdout.isatty():
-        print(renderer.format_board(session.state))
+        print(renderer.format_board(session.state, color=use_color))
         if not args.ascii_preview:
             print(
                 "Non-interactive terminal detected; run in a TTY to play."
@@ -192,7 +198,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     try:
-        ui = renderer.CursesRenderer()
+        ui = renderer.CursesRenderer(use_color=use_color)
         session.run(ui)
     except KeyboardInterrupt:
         return 0

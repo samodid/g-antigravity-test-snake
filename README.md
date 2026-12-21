@@ -103,16 +103,16 @@ Each snake's score is tracked independently using `scoring.ScoreConfig`:
 
 ### ASCII Legend
 
-- `^`, `v`, `<`, `>`: Your snake head facing direction
-- `o`: Your snake body segment
-- `*`: Your static food (poison for AI)
-- `X`: Computer snake head (hunts `$` and `@`, avoids `*`)
-- `x`: Computer snake body segment
-- `$`: Computer static food (poison for you)
-- `@`: Shared running food (edible by both snakes, flees both, 10x points)
-- `!`: Kamikaze food (mutated `@` after 30s; attacks heads, halves score,
-  freezes 3s)
-- `+`, `-`, `|`: Board border
+- `^`, `v`, `<`, `>` / `o` (**Blue**): Your snake head and body
+- `X` / `x` (**Purple**): Computer snake head and body (hunts `$` and `@`,
+  avoids `*` and `!`)
+- `*` (**Green**): Your static food (poison for AI)
+- `$` (**Yellow**): Computer static food (poison for you)
+- `@` (**Bright Cyan**): Shared running food (edible by both snakes, flees
+  both, 10x points)
+- `!` (**Bright Red**): Kamikaze food (mutated `@` after 30s; attacks heads,
+  halves score, freezes 3s)
+- `+`, `-`, `|`: Board border (use `--no-color` to disable terminal colors)
 
 Run the unit tests (stdlib `unittest`):
 
