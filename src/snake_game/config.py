@@ -10,6 +10,7 @@ DEFAULT_INITIAL_LENGTH = 3
 DEFAULT_TICK_RATE_HZ = 8.0
 DEFAULT_FOOD_COUNT = 20
 DEFAULT_FOOD_EVOLVE_SECONDS = 15.0
+DEFAULT_MAX_RUNNING_FOOD = 5
 DEFAULT_WIN_SCORE = 1000
 DEFAULT_POISON_SLOW_SECONDS = 5.0
 DEFAULT_AI_MISTAKE_RATE = 0.4
@@ -28,6 +29,8 @@ class GameConfig:
             static food split between player and AI snakes).
         food_evolve_seconds: Seconds a static food point can remain uneaten
             before evolving into shared running food (`@`).
+        max_running_food: Maximum number of running food points (`@`) allowed
+            on the map at once; any additional evolving food is removed.
         win_score: Score threshold at which the game ends in a win.
         poison_slow_seconds: Duration a snake moves at half speed after eating
             an opponent's food point.
@@ -42,6 +45,7 @@ class GameConfig:
     tick_rate_hz: float = DEFAULT_TICK_RATE_HZ
     food_count: int = DEFAULT_FOOD_COUNT
     food_evolve_seconds: float = DEFAULT_FOOD_EVOLVE_SECONDS
+    max_running_food: int = DEFAULT_MAX_RUNNING_FOOD
     win_score: int = DEFAULT_WIN_SCORE
     poison_slow_seconds: float = DEFAULT_POISON_SLOW_SECONDS
     ai_mistake_rate: float = DEFAULT_AI_MISTAKE_RATE
@@ -68,6 +72,8 @@ class GameConfig:
             raise ValueError("food_count must be at least 1.")
         if self.food_evolve_seconds <= 0:
             raise ValueError("food_evolve_seconds must be positive.")
+        if self.max_running_food < 0:
+            raise ValueError("max_running_food cannot be negative.")
         if self.win_score < 1:
             raise ValueError("win_score must be at least 1.")
         if self.poison_slow_seconds < 0:

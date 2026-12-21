@@ -61,6 +61,10 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(win_score=0)
 
+    def test_negative_max_running_food_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            config.GameConfig(max_running_food=-1)
+
     def test_negative_poison_slow_seconds_raises(self) -> None:
         with self.assertRaises(ValueError):
             config.GameConfig(poison_slow_seconds=-0.5)
@@ -899,6 +903,41 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.foods, frozenset())
         self.assertEqual(state.ai_foods, frozenset())
         self.assertEqual(state.alive_foods, frozenset({p_food, ai_food}))
+
+    def test_running_food_capped_at_five_and_excess_removed(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=8,
+                food_evolve_seconds=15.0,
+                max_running_food=5,
+            ),
+            rng=random.Random(0),
+        )
+        player_foods = frozenset(models.Position(x=x, y=0) for x in range(4))
+        ai_foods = frozenset(models.Position(x=x, y=9) for x in range(3))
+        all_static = player_foods | ai_foods
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(4, 5), models.Position(3, 5)),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=player_foods,
+            ai_foods=ai_foods,
+            alive_foods=frozenset(),
+            food_ages=tuple((p, 0.0) for p in all_static),
+            food_move_tick=False,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step(dt=15.0)
+        self.assertEqual(len(state.alive_foods), 5)
+        self.assertEqual(state.foods, frozenset())
+        self.assertEqual(state.ai_foods, frozenset())
+        self.assertTrue(state.alive_foods.issubset(all_static))
 
     def test_alive_food_escapes_away_from_hunting_snake(self) -> None:
         session = game.SnakeGame(

@@ -493,18 +493,24 @@ class SnakeGame:
         frozenset[models.Position],
         tuple[tuple[models.Position, float], ...],
     ]:
-        """Evolve static foods uneaten for `food_evolve_seconds` into `@`."""
+        """Evolve aged static foods into `@` up to `max_running_food`."""
         player_set = set(player_foods)
         ai_set = set(ai_foods)
-        alive_set = set(alive_foods)
+        alive_ordered = sorted(alive_foods, key=lambda p: (p.y, p.x))
+        alive_set = set(alive_ordered[: self.config.max_running_food])
         next_ages: dict[models.Position, float] = {}
 
-        for pos in sorted(player_set | ai_set, key=lambda p: (p.y, p.x)):
+        static_ordered = sorted(
+            player_set | ai_set,
+            key=lambda p: (-aged_static.get(p, 0.0), p.y, p.x),
+        )
+        for pos in static_ordered:
             age = aged_static.get(pos, 0.0)
             if age >= self.config.food_evolve_seconds:
                 player_set.discard(pos)
                 ai_set.discard(pos)
-                alive_set.add(pos)
+                if len(alive_set) < self.config.max_running_food:
+                    alive_set.add(pos)
             else:
                 next_ages[pos] = age
 

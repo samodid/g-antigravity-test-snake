@@ -51,6 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Seconds before uneaten food evolves to @ (default: %(default)s).",
     )
     parser.add_argument(
+        "--max-running-food",
+        type=int,
+        default=config.DEFAULT_MAX_RUNNING_FOOD,
+        help="Maximum running food items on the map (default: %(default)s).",
+    )
+    parser.add_argument(
         "--win-score",
         type=int,
         default=config.DEFAULT_WIN_SCORE,
@@ -143,6 +149,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             tick_rate_hz=args.tick_rate,
             food_count=args.food_count,
             food_evolve_seconds=args.food_evolve_seconds,
+            max_running_food=args.max_running_food,
             win_score=args.win_score,
             poison_slow_seconds=args.poison_slow_seconds,
             ai_mistake_rate=args.ai_mistake_rate,
