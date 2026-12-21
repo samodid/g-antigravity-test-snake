@@ -98,10 +98,64 @@ class SnakeGameTest(unittest.TestCase):
     def test_set_direction_ignores_direct_reversal(self) -> None:
         session = game.SnakeGame(rng=random.Random(1))
         session.set_direction(models.Direction.LEFT)
-        self.assertIsNone(session._pending_direction)
+        self.assertEqual(list(session._pending_directions), [])
 
         session.set_direction(models.Direction.UP)
-        self.assertEqual(session._pending_direction, models.Direction.UP)
+        self.assertEqual(
+            list(session._pending_directions),
+            [models.Direction.UP],
+        )
+
+    def test_slowed_player_preserves_turns_across_skipped_ticks(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=3,
+                food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(
+                    models.Position(4, 4),
+                    models.Position(3, 4),
+                    models.Position(2, 4),
+                ),
+                direction=models.Direction.RIGHT,
+            ),
+            foods=frozenset({models.Position(9, 9)}),
+            player_slow_remaining=4.0,
+            player_skip_next_tick=True,
+            status=models.GameStatus.RUNNING,
+        )
+        session.set_direction(models.Direction.UP)
+        session.set_direction(models.Direction.LEFT)
+
+        # Tick 1 is skipped: snake holds position and keeps both queued turns.
+        state = session.step(dt=0.2)
+        self.assertEqual(state.snake.head, models.Position(4, 4))
+        self.assertEqual(
+            list(session._pending_directions),
+            [models.Direction.UP, models.Direction.LEFT],
+        )
+
+        # Tick 2 moves UP.
+        state = session.step(dt=0.2)
+        self.assertEqual(state.snake.direction, models.Direction.UP)
+        self.assertEqual(state.snake.head, models.Position(4, 3))
+
+        # Tick 3 is skipped: remaining LEFT turn is still preserved.
+        state = session.step(dt=0.2)
+        self.assertEqual(state.snake.head, models.Position(4, 3))
+
+        # Tick 4 moves LEFT.
+        state = session.step(dt=0.2)
+        self.assertEqual(state.snake.direction, models.Direction.LEFT)
+        self.assertEqual(state.snake.head, models.Position(3, 3))
 
     def test_step_moves_snake_and_starts_running(self) -> None:
         session = game.SnakeGame(

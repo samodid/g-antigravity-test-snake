@@ -243,7 +243,7 @@ class CursesRenderer:
         Returns:
             Aggregated input event for this tick.
         """
-        direction: models.Direction | None = None
+        directions: list[models.Direction] = []
         quit_requested = False
         restart_requested = False
         pause_toggled = False
@@ -253,7 +253,7 @@ class CursesRenderer:
             if key == -1:
                 break
             if key in _KEY_TO_DIRECTION:
-                direction = _KEY_TO_DIRECTION[key]
+                directions.append(_KEY_TO_DIRECTION[key])
             elif key in _QUIT_KEYS:
                 quit_requested = True
             elif key in _RESTART_KEYS:
@@ -262,10 +262,11 @@ class CursesRenderer:
                 pause_toggled = True
 
         return models.InputEvent(
-            direction=direction,
+            direction=directions[-1] if directions else None,
             quit_requested=quit_requested,
             restart_requested=restart_requested,
             pause_toggled=pause_toggled,
+            directions=tuple(directions),
         )
 
     def close(self) -> None:

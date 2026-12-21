@@ -146,7 +146,14 @@ class CursesRendererTest(unittest.TestCase):
     def test_poll_input_and_render(self) -> None:
         class _FakeWindow:
             def __init__(self) -> None:
-                self.keys = [ord("w"), ord("p"), ord("r"), ord("q"), -1]
+                self.keys = [
+                    ord("w"),
+                    ord("a"),
+                    ord("p"),
+                    ord("r"),
+                    ord("q"),
+                    -1,
+                ]
                 self.lines: dict[tuple[int, int], str] = {}
                 self.keypad_calls: list[bool] = []
                 self.nodelay_calls: list[bool] = []
@@ -175,7 +182,11 @@ class CursesRendererTest(unittest.TestCase):
         win = _FakeWindow()
         ui = renderer.CursesRenderer(stdscr=win)
         event = ui.poll_input()
-        self.assertEqual(event.direction, models.Direction.UP)
+        self.assertEqual(event.direction, models.Direction.LEFT)
+        self.assertEqual(
+            event.directions,
+            (models.Direction.UP, models.Direction.LEFT),
+        )
         self.assertTrue(event.pause_toggled)
         self.assertTrue(event.restart_requested)
         self.assertTrue(event.quit_requested)

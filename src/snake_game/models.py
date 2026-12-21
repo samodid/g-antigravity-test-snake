@@ -138,9 +138,11 @@ class InputEvent:
         quit_requested: True if the player asked to quit.
         restart_requested: True if the player asked to restart.
         pause_toggled: True if the player asked to toggle pause.
+        directions: Ordered sequence of all direction keys pressed this poll.
     """
 
     direction: Direction | None = None
     quit_requested: bool = False
     restart_requested: bool = False
     pause_toggled: bool = False
+    directions: tuple[Direction, ...] = ()

@@ -89,7 +89,9 @@ class SnakeGame:
         """
         self.config = game_config or config.GameConfig()
         self._rng = rng or random.Random()
-        self._pending_direction: models.Direction | None = None
+        self._pending_directions: collections.deque[models.Direction] = (
+            collections.deque(maxlen=2)
+        )
         self.state = self.reset()
 
     def reset(self) -> models.GameState:
@@ -139,7 +141,7 @@ class SnakeGame:
             target_count=ai_target,
         )
 
-        self._pending_direction = None
+        self._pending_directions.clear()
         self.state = models.GameState(
             board_width=self.config.board_width,
             board_height=self.config.board_height,
@@ -160,15 +162,25 @@ class SnakeGame:
         return self.state
 
     def set_direction(self, direction: models.Direction) -> None:
-        """Queue a direction change for the next simulation tick.
+        """Queue a direction change for the next player movement tick.
 
-        Ignores directions that would immediately reverse the snake.
+        Preserves inputs received while slowed down and ignores duplicates or
+        direct reversals against the latest queued direction.
 
         Args:
             direction: Requested movement direction.
         """
-        if not self.state.snake.direction.is_opposite(direction):
-            self._pending_direction = direction
+        reference = (
+            self._pending_directions[-1]
+            if self._pending_directions
+            else self.state.snake.direction
+        )
+        if direction is reference or reference.is_opposite(direction):
+            return
+        if len(self._pending_directions) < 2:
+            self._pending_directions.append(direction)
+        else:
+            self._pending_directions[-1] = direction
 
     def toggle_pause(self) -> None:
         """Toggle pause state when the game is active."""
@@ -218,9 +230,6 @@ class SnakeGame:
         player_target, ai_target = self._food_targets(has_ai=has_ai)
         board_cells = self.state.board_width * self.state.board_height
 
-        desired_direction = self._pending_direction or player.direction
-        self._pending_direction = None
-
         player_moves, player_slow, player_skip = _consume_slow_tick(
             player_slow,
             player_skip,
@@ -230,6 +239,11 @@ class SnakeGame:
         new_player = player
         ate_food = False
         if player_moves:
+            desired_direction = (
+                self._pending_directions.popleft()
+                if self._pending_directions
+                else player.direction
+            )
             (
                 new_player,
                 player_foods,
@@ -351,15 +365,8 @@ class SnakeGame:
         try:
             ui.render(self.state)
             while max_ticks is None or ticks < max_ticks:
-                event = ui.poll_input()
-                if event.quit_requested:
+                if self._apply_input_event(ui.poll_input()):
                     break
-                if event.restart_requested:
-                    self.reset()
-                elif event.pause_toggled:
-                    self.toggle_pause()
-                elif event.direction is not None:
-                    self.set_direction(event.direction)
 
                 now = time.monotonic()
                 dt = now - last_tick
@@ -376,12 +383,43 @@ class SnakeGame:
                 if max_ticks is not None and ticks >= max_ticks:
                     break
 
-                sleep_seconds = next_tick - time.monotonic()
-                if sleep_seconds > 0:
-                    time.sleep(sleep_seconds)
+                stop_requested = False
+                while True:
+                    remaining = next_tick - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    if remaining <= 0.015:
+                        time.sleep(remaining)
+                        break
+                    time.sleep(0.015)
+                    if self._apply_input_event(ui.poll_input()):
+                        stop_requested = True
+                        break
+                if stop_requested:
+                    break
                 next_tick = max(next_tick + tick_interval, time.monotonic())
         finally:
             ui.close()
+
+    def _apply_input_event(self, event: models.InputEvent) -> bool:
+        """Apply one polled input event and return True if quit requested."""
+        if event.quit_requested:
+            return True
+        if event.restart_requested:
+            self.reset()
+        elif event.pause_toggled:
+            self.toggle_pause()
+        else:
+            directions = (
+                event.directions
+                if event.directions
+                else (
+                    (event.direction,) if event.direction is not None else ()
+                )
+            )
+            for direction in directions:
+                self.set_direction(direction)
+        return False
 
     def _food_targets(self, *, has_ai: bool) -> tuple[int, int]:
         """Return target (player_food_count, ai_food_count) on the board."""
