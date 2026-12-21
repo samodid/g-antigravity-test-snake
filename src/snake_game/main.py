@@ -54,7 +54,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--points-per-food",
         type=int,
         default=scoring.DEFAULT_POINTS_PER_FOOD,
-        help="Base points per food eaten (default: %(default)s).",
+        help="Base points per static food eaten (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--running-food-multiplier",
+        type=int,
+        default=scoring.DEFAULT_RUNNING_FOOD_MULTIPLIER,
+        help="Score multiplier for running food @ (default: %(default)s).",
     )
     parser.add_argument(
         "--length-bonus",
@@ -119,6 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         score_config = scoring.ScoreConfig(
             points_per_food=args.points_per_food,
+            running_food_multiplier=args.running_food_multiplier,
             length_bonus_per_segment=args.length_bonus,
             streak_bonus=args.streak_bonus,
             streak_window_ticks=args.streak_window,

@@ -72,7 +72,9 @@ way to turn.
 
 Each snake's score is tracked independently using `scoring.ScoreConfig`:
 
-- **Food points**: `points_per_food` (default `10`) per own food eaten.
+- **Food points**: `points_per_food` (default `10`) per static food eaten;
+  shared running food (`@`) is worth `running_food_multiplier` times as much
+  (default `10x` = `100` points).
 - **Length bonus**: `length_bonus_per_segment` (default `2`) per segment grown
   beyond `initial_length`.
 - **Streak bonus**: `streak_bonus * (streak - 1)` (default `5` per step) for

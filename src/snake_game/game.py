@@ -264,6 +264,7 @@ class SnakeGame:
                 ai_foods,
                 alive_foods,
                 ate_food,
+                ate_running_food,
                 ate_poison,
             ) = self._advance_snake(
                 snake=player,
@@ -279,6 +280,7 @@ class SnakeGame:
             player_score = self._update_score(
                 current=player_score,
                 ate_food=ate_food,
+                ate_running_food=ate_running_food,
                 ate_poison=ate_poison,
                 snake_length=len(new_player.body),
             )
@@ -316,6 +318,7 @@ class SnakeGame:
                     player_foods,
                     alive_foods,
                     ai_ate_food,
+                    ai_ate_running_food,
                     ai_ate_poison,
                 ) = self._advance_snake(
                     snake=ai_snake,
@@ -331,6 +334,7 @@ class SnakeGame:
                 ai_score_details = self._update_score(
                     current=ai_score_details,
                     ate_food=ai_ate_food,
+                    ate_running_food=ai_ate_running_food,
                     ate_poison=ai_ate_poison,
                     snake_length=len(new_ai.body),
                 )
@@ -538,6 +542,7 @@ class SnakeGame:
         current: scoring.SnakeScore,
         *,
         ate_food: bool,
+        ate_running_food: bool,
         ate_poison: bool,
         snake_length: int,
     ) -> scoring.SnakeScore:
@@ -548,6 +553,7 @@ class SnakeGame:
                 snake_length=snake_length,
                 initial_length=self.config.initial_length,
                 score_config=self.config.scoring,
+                is_running_food=ate_running_food,
             )
         if ate_poison:
             return scoring.record_poison_eaten(
@@ -581,6 +587,7 @@ class SnakeGame:
         frozenset[models.Position],
         bool,
         bool,
+        bool,
     ]:
         """Advance one snake with reversal, auto-turn, swap, and poison."""
         edible_foods = own_foods | shared_foods
@@ -608,6 +615,7 @@ class SnakeGame:
                     own_foods,
                     opponent_foods,
                     shared_foods,
+                    False,
                     False,
                     False,
                 )
@@ -658,6 +666,7 @@ class SnakeGame:
             new_opponent_foods,
             new_shared_foods,
             ate_edible,
+            ate_shared,
             ate_poison,
         )
 

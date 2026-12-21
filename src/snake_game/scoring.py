@@ -3,6 +3,7 @@
 import dataclasses
 
 DEFAULT_POINTS_PER_FOOD = 10
+DEFAULT_RUNNING_FOOD_MULTIPLIER = 10
 DEFAULT_LENGTH_BONUS_PER_SEGMENT = 2
 DEFAULT_STREAK_BONUS = 5
 DEFAULT_STREAK_WINDOW_TICKS = 10
@@ -14,7 +15,9 @@ class ScoreConfig:
     """Configuration controlling how snake scores are calculated.
 
     Attributes:
-        points_per_food: Base points awarded for each own food point eaten.
+        points_per_food: Base points awarded for each own static food eaten.
+        running_food_multiplier: Score multiplier applied to `points_per_food`
+            when eating shared running food (`@`).
         length_bonus_per_segment: Bonus points per body segment beyond the
             snake's initial length.
         streak_bonus: Additional points per consecutive streak step when eating
@@ -24,6 +27,7 @@ class ScoreConfig:
     """
 
     points_per_food: int = DEFAULT_POINTS_PER_FOOD
+    running_food_multiplier: int = DEFAULT_RUNNING_FOOD_MULTIPLIER
     length_bonus_per_segment: int = DEFAULT_LENGTH_BONUS_PER_SEGMENT
     streak_bonus: int = DEFAULT_STREAK_BONUS
     streak_window_ticks: int = DEFAULT_STREAK_WINDOW_TICKS
@@ -37,6 +41,8 @@ class ScoreConfig:
         """
         if self.points_per_food < 1:
             raise ValueError("points_per_food must be at least 1.")
+        if self.running_food_multiplier < 1:
+            raise ValueError("running_food_multiplier must be at least 1.")
         if self.length_bonus_per_segment < 0:
             raise ValueError("length_bonus_per_segment cannot be negative.")
         if self.streak_bonus < 0:
@@ -52,7 +58,8 @@ class SnakeScore:
     """Detailed score breakdown for a single snake.
 
     Attributes:
-        food_eaten: Total number of own food points eaten.
+        food_eaten: Total number of edible food points eaten (static + running).
+        running_food_eaten: Number of shared running food points eaten.
         poison_eaten: Total number of opponent (poisoned) food points eaten.
         streak: Active food-eating streak count.
         max_streak: Highest streak achieved in this session.
@@ -65,6 +72,7 @@ class SnakeScore:
     """
 
     food_eaten: int = 0
+    running_food_eaten: int = 0
     poison_eaten: int = 0
     streak: int = 0
     max_streak: int = 0
@@ -79,6 +87,7 @@ class SnakeScore:
 def _build_score(
     *,
     food_eaten: int,
+    running_food_eaten: int,
     poison_eaten: int,
     streak: int,
     max_streak: int,
@@ -90,12 +99,19 @@ def _build_score(
     score_config: ScoreConfig,
 ) -> SnakeScore:
     """Compute a complete SnakeScore snapshot from raw counters."""
-    food_points = food_eaten * score_config.points_per_food
+    static_eaten = max(0, food_eaten - running_food_eaten)
+    food_points = (
+        static_eaten * score_config.points_per_food
+        + running_food_eaten
+        * score_config.points_per_food
+        * score_config.running_food_multiplier
+    )
     extra_segments = max(0, snake_length - initial_length)
     length_bonus = extra_segments * score_config.length_bonus_per_segment
     total = max(0, food_points + streak_points + length_bonus - poison_penalty)
     return SnakeScore(
         food_eaten=food_eaten,
+        running_food_eaten=running_food_eaten,
         poison_eaten=poison_eaten,
         streak=streak,
         max_streak=max_streak,
@@ -114,14 +130,16 @@ def record_food_eaten(
     snake_length: int,
     initial_length: int,
     score_config: ScoreConfig,
+    is_running_food: bool = False,
 ) -> SnakeScore:
-    """Return an updated score after a snake eats one of its own food points.
+    """Return an updated score after a snake eats an edible food point.
 
     Args:
         current: Previous score breakdown for the snake.
         snake_length: Snake body length after growing.
         initial_length: Configured starting length of snakes.
         score_config: Scoring rules to apply.
+        is_running_food: True if the eaten food was shared running food (`@`).
 
     Returns:
         Updated SnakeScore including base, streak, and length points.
@@ -138,6 +156,9 @@ def record_food_eaten(
 
     return _build_score(
         food_eaten=current.food_eaten + 1,
+        running_food_eaten=(
+            current.running_food_eaten + (1 if is_running_food else 0)
+        ),
         poison_eaten=current.poison_eaten,
         streak=streak,
         max_streak=max(current.max_streak, streak),
@@ -173,6 +194,7 @@ def record_poison_eaten(
     """
     return _build_score(
         food_eaten=current.food_eaten,
+        running_food_eaten=current.running_food_eaten,
         poison_eaten=current.poison_eaten + 1,
         streak=0,
         max_streak=current.max_streak,
@@ -214,6 +236,7 @@ def record_tick_without_food(
     )
     return _build_score(
         food_eaten=current.food_eaten,
+        running_food_eaten=current.running_food_eaten,
         poison_eaten=current.poison_eaten,
         streak=streak,
         max_streak=current.max_streak,
