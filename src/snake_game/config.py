@@ -4,8 +4,8 @@ import dataclasses
 
 from snake_game import scoring
 
-DEFAULT_BOARD_WIDTH = 80
-DEFAULT_BOARD_HEIGHT = 60
+DEFAULT_BOARD_WIDTH = 40
+DEFAULT_BOARD_HEIGHT = 30
 DEFAULT_INITIAL_LENGTH = 3
 DEFAULT_TICK_RATE_HZ = 8.0
 DEFAULT_FOOD_COUNT = 20
@@ -23,10 +23,10 @@ class GameConfig:
         board_height: Number of playable rows on the board.
         initial_length: Starting number of segments in the snake body.
         tick_rate_hz: Simulation updates per second.
-        food_count: Target total number of food points on the board (split
-            between player and AI snakes when both are active).
-        alive_food_count: Target total number of food points that move and
-            try to escape from snakes (split between player and AI food).
+        food_count: Target total number of food points on the board (shared
+            running food plus static food split between player and AI snakes).
+        alive_food_count: Target number of shared running food points that
+            move and try to escape from both snakes (edible by either snake).
         poison_slow_seconds: Duration a snake moves at half speed after eating
             an opponent's food point.
         ai_mistake_rate: Probability (0.0 to 1.0) that the AI picks a

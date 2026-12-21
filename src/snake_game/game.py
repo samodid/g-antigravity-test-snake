@@ -128,7 +128,7 @@ class SnakeGame:
             direction=models.Direction.LEFT,
         )
 
-        player_target, ai_target = self._food_targets(has_ai=True)
+        player_target, ai_target, alive_target = self._food_targets(has_ai=True)
         snakes_occupied = set(player_body) | set(ai_body)
         player_foods = self._spawn_foods(
             occupied=snakes_occupied,
@@ -140,17 +140,10 @@ class SnakeGame:
             existing_foods=frozenset(),
             target_count=ai_target,
         )
-        player_alive_target, ai_alive_target = self._alive_food_targets(
-            has_ai=True
-        )
-        alive_foods = self._replenish_alive_foods(
-            foods=player_foods,
-            existing_alive=frozenset(),
-            target_count=player_alive_target,
-        ) | self._replenish_alive_foods(
-            foods=ai_foods,
-            existing_alive=frozenset(),
-            target_count=ai_alive_target,
+        alive_foods = self._spawn_foods(
+            occupied=snakes_occupied | player_foods | ai_foods,
+            existing_foods=frozenset(),
+            target_count=alive_target,
         )
 
         self._pending_directions.clear()
@@ -246,8 +239,7 @@ class SnakeGame:
         ai_skip = self.state.ai_skip_next_tick
 
         has_ai = ai_snake is not None
-        player_target, ai_target = self._food_targets(has_ai=has_ai)
-        player_alive_target, ai_alive_target = self._alive_food_targets(
+        player_target, ai_target, alive_target = self._food_targets(
             has_ai=has_ai
         )
         board_cells = self.state.board_width * self.state.board_height
@@ -270,6 +262,7 @@ class SnakeGame:
                 new_player,
                 player_foods,
                 ai_foods,
+                alive_foods,
                 ate_food,
                 ate_poison,
             ) = self._advance_snake(
@@ -277,8 +270,10 @@ class SnakeGame:
                 desired_direction=desired_direction,
                 own_foods=player_foods,
                 opponent_foods=ai_foods,
+                shared_foods=alive_foods,
                 own_target=player_target,
                 opponent_target=ai_target,
+                shared_target=alive_target,
                 other_body=ai_body,
             )
             player_score = self._update_score(
@@ -288,11 +283,9 @@ class SnakeGame:
                 snake_length=len(new_player.body),
             )
             if ate_food:
-                alive_foods = alive_foods - {new_player.head}
                 player_slow = 0.0
                 player_skip = False
             elif ate_poison:
-                alive_foods = alive_foods - {new_player.head}
                 player_slow = self.config.poison_slow_seconds
                 player_skip = player_slow > 0.0
 
@@ -313,7 +306,7 @@ class SnakeGame:
                 player_body = set(new_player.body)
                 ai_desired = self._choose_ai_direction(
                     ai_snake=ai_snake,
-                    own_foods=ai_foods,
+                    own_foods=ai_foods | alive_foods,
                     poison_foods=player_foods,
                     other_body=player_body,
                 )
@@ -321,6 +314,7 @@ class SnakeGame:
                     new_ai,
                     ai_foods,
                     player_foods,
+                    alive_foods,
                     ai_ate_food,
                     ai_ate_poison,
                 ) = self._advance_snake(
@@ -328,8 +322,10 @@ class SnakeGame:
                     desired_direction=ai_desired,
                     own_foods=ai_foods,
                     opponent_foods=player_foods,
+                    shared_foods=alive_foods,
                     own_target=ai_target,
                     opponent_target=player_target,
+                    shared_target=alive_target,
                     other_body=player_body,
                 )
                 ai_score_details = self._update_score(
@@ -339,11 +335,9 @@ class SnakeGame:
                     snake_length=len(new_ai.body),
                 )
                 if ai_ate_food:
-                    alive_foods = alive_foods - {new_ai.head}
                     ai_slow = 0.0
                     ai_skip = False
                 elif ai_ate_poison:
-                    alive_foods = alive_foods - {new_ai.head}
                     ai_slow = self.config.poison_slow_seconds
                     ai_skip = ai_slow > 0.0
                 if (
@@ -352,27 +346,18 @@ class SnakeGame:
                 ):
                     new_status = models.GameStatus.WON
 
-        if new_status is models.GameStatus.RUNNING:
-            alive_foods = (
-                self._replenish_alive_foods(
-                    foods=player_foods,
-                    existing_alive=alive_foods & player_foods,
-                    target_count=player_alive_target,
-                )
-                | self._replenish_alive_foods(
-                    foods=ai_foods,
-                    existing_alive=alive_foods & ai_foods,
-                    target_count=ai_alive_target,
-                )
+        if (
+            new_status is models.GameStatus.RUNNING
+            and food_move_tick
+            and alive_foods
+        ):
+            alive_foods = self._move_alive_foods(
+                player=new_player,
+                ai_snake=new_ai,
+                player_foods=player_foods,
+                ai_foods=ai_foods,
+                alive_foods=alive_foods,
             )
-            if food_move_tick and alive_foods:
-                player_foods, ai_foods, alive_foods = self._move_alive_foods(
-                    player=new_player,
-                    ai_snake=new_ai,
-                    player_foods=player_foods,
-                    ai_foods=ai_foods,
-                    alive_foods=alive_foods,
-                )
 
         self.state = models.GameState(
             board_width=self.state.board_width,
@@ -471,45 +456,13 @@ class SnakeGame:
                 self.set_direction(direction)
         return False
 
-    def _food_targets(self, *, has_ai: bool) -> tuple[int, int]:
-        """Return target (player_food_count, ai_food_count) on the board."""
+    def _food_targets(self, *, has_ai: bool) -> tuple[int, int, int]:
+        """Return target (player_static, ai_static, shared_alive) counts."""
+        alive_target = min(self.config.alive_food_count, self.config.food_count)
+        static_total = self.config.food_count - alive_target
         if not has_ai:
-            return self.config.food_count, 0
-        return (self.config.food_count + 1) // 2, self.config.food_count // 2
-
-    def _alive_food_targets(self, *, has_ai: bool) -> tuple[int, int]:
-        """Return target (player_alive_count, ai_alive_count) on the board."""
-        player_cap, ai_cap = self._food_targets(has_ai=has_ai)
-        alive_total = min(self.config.alive_food_count, self.config.food_count)
-        if not has_ai:
-            return min(player_cap, alive_total), 0
-        return (
-            min(player_cap, (alive_total + 1) // 2),
-            min(ai_cap, alive_total // 2),
-        )
-
-    def _replenish_alive_foods(
-        self,
-        foods: frozenset[models.Position],
-        existing_alive: frozenset[models.Position],
-        target_count: int,
-    ) -> frozenset[models.Position]:
-        """Promote static food points to alive up to `target_count`."""
-        current = existing_alive & foods
-        needed = target_count - len(current)
-        if needed <= 0:
-            return current
-        candidates = sorted(
-            foods - current,
-            key=lambda p: (p.y, p.x),
-        )
-        if not candidates:
-            return current
-        promoted = self._rng.sample(
-            candidates,
-            k=min(needed, len(candidates)),
-        )
-        return current | frozenset(promoted)
+            return static_total, 0, alive_target
+        return (static_total + 1) // 2, static_total // 2, alive_target
 
     def _move_alive_foods(
         self,
@@ -518,59 +471,40 @@ class SnakeGame:
         player_foods: frozenset[models.Position],
         ai_foods: frozenset[models.Position],
         alive_foods: frozenset[models.Position],
-    ) -> tuple[
-        frozenset[models.Position],
-        frozenset[models.Position],
-        frozenset[models.Position],
-    ]:
-        """Move each alive food one cell to escape from its hunting snake."""
-        player_set = set(player_foods)
-        ai_set = set(ai_foods)
+    ) -> frozenset[models.Position]:
+        """Move each shared running food one cell away from nearby snakes."""
         alive_set = set(alive_foods)
         snake_cells = set(player.body)
+        threats = [player.head]
         if ai_snake is not None:
             snake_cells |= set(ai_snake.body)
+            threats.append(ai_snake.head)
 
-        ordered_alive = sorted(alive_set, key=lambda p: (p.y, p.x))
-        for pos in ordered_alive:
-            is_player_food = pos in player_set
-            if not is_player_food and pos not in ai_set:
-                alive_set.discard(pos)
-                continue
+        static_foods = player_foods | ai_foods
+        for pos in sorted(alive_set, key=lambda p: (p.y, p.x)):
+            occupied = snake_cells | static_foods | alive_set
+            new_pos = self._choose_escape_cell(pos, threats, occupied)
+            if new_pos != pos:
+                alive_set.remove(pos)
+                alive_set.add(new_pos)
 
-            threat = (
-                player.head
-                if is_player_food or ai_snake is None
-                else ai_snake.head
-            )
-            occupied = snake_cells | player_set | ai_set
-            new_pos = self._choose_escape_cell(pos, threat, occupied)
-            if new_pos == pos:
-                continue
-
-            alive_set.remove(pos)
-            alive_set.add(new_pos)
-            if is_player_food:
-                player_set.remove(pos)
-                player_set.add(new_pos)
-            else:
-                ai_set.remove(pos)
-                ai_set.add(new_pos)
-
-        return (
-            frozenset(player_set),
-            frozenset(ai_set),
-            frozenset(alive_set),
-        )
+        return frozenset(alive_set)
 
     def _choose_escape_cell(
         self,
         pos: models.Position,
-        threat: models.Position,
+        threats: list[models.Position],
         occupied: set[models.Position],
     ) -> models.Position:
-        """Choose an adjacent free cell that escapes from `threat`."""
-        current_dist = abs(pos.x - threat.x) + abs(pos.y - threat.y)
+        """Choose an adjacent free cell maximizing clearance from snakes."""
+
+        def _score(cell: models.Position) -> tuple[int, int, int]:
+            dists = [abs(cell.x - t.x) + abs(cell.y - t.y) for t in threats]
+            return (min(dists), sum(dists), self._wall_margin(cell))
+
+        current_min_dist = min(
+            abs(pos.x - t.x) + abs(pos.y - t.y) for t in threats
+        )
         valid_neighbors = [
             pos.moved(direction)
             for direction in _CLOCKWISE_DIRECTIONS
@@ -580,26 +514,14 @@ class SnakeGame:
         escaping = [
             cell
             for cell in valid_neighbors
-            if abs(cell.x - threat.x) + abs(cell.y - threat.y) >= current_dist
+            if min(abs(cell.x - t.x) + abs(cell.y - t.y) for t in threats)
+            >= current_min_dist
         ]
         if not escaping:
             return pos
 
-        best_dist = max(
-            abs(cell.x - threat.x) + abs(cell.y - threat.y)
-            for cell in escaping
-        )
-        farthest = [
-            cell
-            for cell in escaping
-            if abs(cell.x - threat.x) + abs(cell.y - threat.y) == best_dist
-        ]
-        best_margin = max(self._wall_margin(cell) for cell in farthest)
-        top_cells = [
-            cell
-            for cell in farthest
-            if self._wall_margin(cell) == best_margin
-        ]
+        best_score = max(_score(cell) for cell in escaping)
+        top_cells = [cell for cell in escaping if _score(cell) == best_score]
         return self._rng.choice(top_cells)
 
     def _wall_margin(self, pos: models.Position) -> int:
@@ -647,17 +569,21 @@ class SnakeGame:
         desired_direction: models.Direction,
         own_foods: frozenset[models.Position],
         opponent_foods: frozenset[models.Position],
+        shared_foods: frozenset[models.Position],
         own_target: int,
         opponent_target: int,
+        shared_target: int,
         other_body: set[models.Position],
     ) -> tuple[
         models.Snake,
+        frozenset[models.Position],
         frozenset[models.Position],
         frozenset[models.Position],
         bool,
         bool,
     ]:
         """Advance one snake with reversal, auto-turn, swap, and poison."""
+        edible_foods = own_foods | shared_foods
         if snake.direction.is_opposite(desired_direction):
             snake = _reverse_snake(snake)
             desired_direction = snake.direction
@@ -665,7 +591,7 @@ class SnakeGame:
         next_direction = self._resolve_direction(
             desired=desired_direction,
             snake=snake,
-            own_foods=own_foods,
+            own_foods=edible_foods,
             other_body=other_body,
         )
         if next_direction is None:
@@ -673,24 +599,45 @@ class SnakeGame:
             next_direction = self._resolve_direction(
                 desired=snake.direction,
                 snake=snake,
-                own_foods=own_foods,
+                own_foods=edible_foods,
                 other_body=other_body,
             )
             if next_direction is None:
-                return snake, own_foods, opponent_foods, False, False
+                return (
+                    snake,
+                    own_foods,
+                    opponent_foods,
+                    shared_foods,
+                    False,
+                    False,
+                )
 
         new_head = snake.head.moved(next_direction)
         ate_own = new_head in own_foods
-        ate_poison = (not ate_own) and (new_head in opponent_foods)
+        ate_shared = (not ate_own) and (new_head in shared_foods)
+        ate_edible = ate_own or ate_shared
+        ate_poison = (not ate_edible) and (new_head in opponent_foods)
         new_own_foods = own_foods
         new_opponent_foods = opponent_foods
+        new_shared_foods = shared_foods
 
         if ate_own:
             new_body = (new_head, *snake.body)
             new_own_foods = self._spawn_foods(
-                occupied=set(new_body) | other_body | opponent_foods,
+                occupied=(
+                    set(new_body) | other_body | opponent_foods | shared_foods
+                ),
                 existing_foods=own_foods - {new_head},
                 target_count=own_target,
+            )
+        elif ate_shared:
+            new_body = (new_head, *snake.body)
+            new_shared_foods = self._spawn_foods(
+                occupied=(
+                    set(new_body) | other_body | own_foods | opponent_foods
+                ),
+                existing_foods=shared_foods - {new_head},
+                target_count=shared_target,
             )
         elif ate_poison:
             if len(snake.body) >= 2:
@@ -698,7 +645,7 @@ class SnakeGame:
             else:
                 new_body = (new_head,)
             new_opponent_foods = self._spawn_foods(
-                occupied=set(new_body) | other_body | own_foods,
+                occupied=set(new_body) | other_body | own_foods | shared_foods,
                 existing_foods=opponent_foods - {new_head},
                 target_count=opponent_target,
             )
@@ -709,7 +656,8 @@ class SnakeGame:
             models.Snake(body=new_body, direction=next_direction),
             new_own_foods,
             new_opponent_foods,
-            ate_own,
+            new_shared_foods,
+            ate_edible,
             ate_poison,
         )
 

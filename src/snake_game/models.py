@@ -94,15 +94,15 @@ class GameState:
         board_width: Number of columns on the board.
         board_height: Number of rows on the board.
         snake: Current player snake state.
-        foods: Active food positions belonging to the player snake.
+        foods: Active static food positions belonging to the player snake.
         score: Current player total score.
         status: Lifecycle status of the game.
         ai_snake: Optional computer-controlled snake state.
         ai_score: Current computer snake total score.
         player_score: Detailed score breakdown for the player snake.
         ai_score_details: Detailed score breakdown for the computer snake.
-        ai_foods: Active food positions belonging to the computer snake.
-        alive_foods: Subset of `foods | ai_foods` that move and flee snakes.
+        ai_foods: Active static food positions belonging to the computer snake.
+        alive_foods: Shared running food positions edible by both snakes.
         food_move_tick: Alternates each tick so alive food moves at half speed.
         player_slow_remaining: Remaining poison slowdown seconds for player.
         ai_slow_remaining: Remaining poison slowdown seconds for computer.
