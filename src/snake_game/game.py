@@ -251,7 +251,10 @@ class SnakeGame:
                 ate_poison=ate_poison,
                 snake_length=len(new_player.body),
             )
-            if ate_poison:
+            if ate_food:
+                player_slow = 0.0
+                player_skip = False
+            elif ate_poison:
                 player_slow = self.config.poison_slow_seconds
                 player_skip = player_slow > 0.0
 
@@ -297,7 +300,10 @@ class SnakeGame:
                     ate_poison=ai_ate_poison,
                     snake_length=len(new_ai.body),
                 )
-                if ai_ate_poison:
+                if ai_ate_food:
+                    ai_slow = 0.0
+                    ai_skip = False
+                elif ai_ate_poison:
                     ai_slow = self.config.poison_slow_seconds
                     ai_skip = ai_slow > 0.0
                 if (

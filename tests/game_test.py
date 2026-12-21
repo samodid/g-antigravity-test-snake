@@ -577,6 +577,50 @@ class SnakeGameTest(unittest.TestCase):
         state = session.step(dt=0.5)
         self.assertNotEqual(state.snake.head, prev_head)
 
+    def test_eating_own_food_clears_slowdown_for_both_snakes(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=10,
+                board_height=10,
+                initial_length=2,
+                food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(models.Position(2, 2), models.Position(1, 2)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(6, 6), models.Position(7, 6)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(3, 2)}),
+            ai_foods=frozenset({models.Position(5, 6)}),
+            player_slow_remaining=4.0,
+            player_skip_next_tick=False,
+            ai_slow_remaining=3.5,
+            ai_skip_next_tick=False,
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step(dt=0.125)
+        self.assertEqual(state.player_slow_remaining, 0.0)
+        self.assertFalse(state.player_skip_next_tick)
+        self.assertEqual(state.ai_slow_remaining, 0.0)
+        self.assertFalse(state.ai_skip_next_tick)
+
+        # Next tick moves immediately at full speed for both snakes.
+        prev_player = state.snake.head
+        assert state.ai_snake is not None
+        prev_ai = state.ai_snake.head
+        state = session.step(dt=0.125)
+        assert state.ai_snake is not None
+        self.assertNotEqual(state.snake.head, prev_player)
+        self.assertNotEqual(state.ai_snake.head, prev_ai)
+
     def test_poison_keeps_single_segment_snake_alive(self) -> None:
         session = game.SnakeGame(
             config.GameConfig(
