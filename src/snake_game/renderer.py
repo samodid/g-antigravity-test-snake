@@ -15,6 +15,7 @@ BODY_CHAR = "o"
 AI_HEAD_CHAR = "X"
 AI_BODY_CHAR = "x"
 FOOD_CHAR = "*"
+AI_FOOD_CHAR = "$"
 
 HEAD_CHARS: dict[models.Direction, str] = {
     models.Direction.UP: "^",
@@ -60,6 +61,10 @@ def format_board(state: models.GameState) -> str:
     for food in state.foods:
         if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
             grid[food.y][food.x] = FOOD_CHAR
+
+    for food in state.ai_foods:
+        if 0 <= food.x < state.board_width and 0 <= food.y < state.board_height:
+            grid[food.y][food.x] = AI_FOOD_CHAR
 
     if state.ai_snake is not None:
         for segment in state.ai_snake.body[1:]:
@@ -108,18 +113,33 @@ def format_board(state: models.GameState) -> str:
     else:
         p_info = state.player_score
         a_info = state.ai_score_details
+        p_slow = (
+            f" SLOW:{state.player_slow_remaining:.1f}s"
+            if state.player_slow_remaining > 0.0
+            else ""
+        )
+        a_slow = (
+            f" SLOW:{state.ai_slow_remaining:.1f}s"
+            if state.ai_slow_remaining > 0.0
+            else ""
+        )
         lines.append(
             f"You: {state.score} "
             f"(food:{p_info.food_eaten} len:{len(state.snake.body)} "
-            f"strk:{p_info.streak}) | "
+            f"strk:{p_info.streak}{p_slow}) | "
             f"AI: {state.ai_score} "
             f"(food:{a_info.food_eaten} len:{len(state.ai_snake.body)} "
-            f"strk:{a_info.streak}) | "
-            f"Food: {len(state.foods)}"
+            f"strk:{a_info.streak}{a_slow})"
         )
         leader = scoring.leader_label(state.score, state.ai_score)
-        lines.append(f"Leader: {leader} | Status: {status_label}")
-        lines.append("Legend: ^/v/</> + o = You | X + x = AI | * = Food")
+        lines.append(
+            f"Food: {FOOD_CHAR}={len(state.foods)} "
+            f"{AI_FOOD_CHAR}={len(state.ai_foods)} | "
+            f"Leader: {leader} | Status: {status_label}"
+        )
+        lines.append(
+            "Legend: ^/v/</> o *=You | X x $=AI (opponent food poisons!)"
+        )
     lines.append("Controls: Arrows/WASD move | P pause | R restart | Q quit")
 
     if state.status is models.GameStatus.GAME_OVER:

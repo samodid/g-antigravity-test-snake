@@ -6,6 +6,7 @@ DEFAULT_POINTS_PER_FOOD = 10
 DEFAULT_LENGTH_BONUS_PER_SEGMENT = 2
 DEFAULT_STREAK_BONUS = 5
 DEFAULT_STREAK_WINDOW_TICKS = 10
+DEFAULT_POISON_PENALTY = 10
 
 
 @dataclasses.dataclass(frozen=True)
@@ -13,18 +14,20 @@ class ScoreConfig:
     """Configuration controlling how snake scores are calculated.
 
     Attributes:
-        points_per_food: Base points awarded for each food point eaten.
+        points_per_food: Base points awarded for each own food point eaten.
         length_bonus_per_segment: Bonus points per body segment beyond the
             snake's initial length.
         streak_bonus: Additional points per consecutive streak step when eating
             food within `streak_window_ticks` ticks of the previous food.
         streak_window_ticks: Maximum ticks between foods to keep a streak alive.
+        poison_penalty: Points subtracted when eating an opponent's food point.
     """
 
     points_per_food: int = DEFAULT_POINTS_PER_FOOD
     length_bonus_per_segment: int = DEFAULT_LENGTH_BONUS_PER_SEGMENT
     streak_bonus: int = DEFAULT_STREAK_BONUS
     streak_window_ticks: int = DEFAULT_STREAK_WINDOW_TICKS
+    poison_penalty: int = DEFAULT_POISON_PENALTY
 
     def __post_init__(self) -> None:
         """Validate scoring parameters.
@@ -40,6 +43,8 @@ class ScoreConfig:
             raise ValueError("streak_bonus cannot be negative.")
         if self.streak_window_ticks < 1:
             raise ValueError("streak_window_ticks must be at least 1.")
+        if self.poison_penalty < 0:
+            raise ValueError("poison_penalty cannot be negative.")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -47,33 +52,39 @@ class SnakeScore:
     """Detailed score breakdown for a single snake.
 
     Attributes:
-        food_eaten: Total number of food points eaten.
+        food_eaten: Total number of own food points eaten.
+        poison_eaten: Total number of opponent (poisoned) food points eaten.
         streak: Active food-eating streak count.
         max_streak: Highest streak achieved in this session.
-        ticks_since_food: Ticks elapsed since the last food point was eaten.
-        food_points: Base points earned from food eaten.
+        ticks_since_food: Ticks elapsed since the last own food was eaten.
+        food_points: Base points earned from own food eaten.
         streak_points: Cumulative bonus points earned from streaks.
         length_bonus: Bonus points from growth beyond initial length.
-        total: Total calculated score.
+        poison_penalty: Cumulative points lost to opponent food.
+        total: Total calculated score (clamped at 0).
     """
 
     food_eaten: int = 0
+    poison_eaten: int = 0
     streak: int = 0
     max_streak: int = 0
     ticks_since_food: int = 0
     food_points: int = 0
     streak_points: int = 0
     length_bonus: int = 0
+    poison_penalty: int = 0
     total: int = 0
 
 
 def _build_score(
     *,
     food_eaten: int,
+    poison_eaten: int,
     streak: int,
     max_streak: int,
     ticks_since_food: int,
     streak_points: int,
+    poison_penalty: int,
     snake_length: int,
     initial_length: int,
     score_config: ScoreConfig,
@@ -82,15 +93,17 @@ def _build_score(
     food_points = food_eaten * score_config.points_per_food
     extra_segments = max(0, snake_length - initial_length)
     length_bonus = extra_segments * score_config.length_bonus_per_segment
-    total = food_points + streak_points + length_bonus
+    total = max(0, food_points + streak_points + length_bonus - poison_penalty)
     return SnakeScore(
         food_eaten=food_eaten,
+        poison_eaten=poison_eaten,
         streak=streak,
         max_streak=max_streak,
         ticks_since_food=ticks_since_food,
         food_points=food_points,
         streak_points=streak_points,
         length_bonus=length_bonus,
+        poison_penalty=poison_penalty,
         total=total,
     )
 
@@ -102,7 +115,7 @@ def record_food_eaten(
     initial_length: int,
     score_config: ScoreConfig,
 ) -> SnakeScore:
-    """Return an updated score after a snake eats one food point.
+    """Return an updated score after a snake eats one of its own food points.
 
     Args:
         current: Previous score breakdown for the snake.
@@ -125,10 +138,47 @@ def record_food_eaten(
 
     return _build_score(
         food_eaten=current.food_eaten + 1,
+        poison_eaten=current.poison_eaten,
         streak=streak,
         max_streak=max(current.max_streak, streak),
         ticks_since_food=0,
         streak_points=current.streak_points + earned_streak,
+        poison_penalty=current.poison_penalty,
+        snake_length=snake_length,
+        initial_length=initial_length,
+        score_config=score_config,
+    )
+
+
+def record_poison_eaten(
+    current: SnakeScore,
+    *,
+    snake_length: int,
+    initial_length: int,
+    score_config: ScoreConfig,
+) -> SnakeScore:
+    """Return an updated score after eating an opponent's poisoned food point.
+
+    Breaks the active streak, applies `poison_penalty`, and updates the length
+    bonus for the shrunk snake.
+
+    Args:
+        current: Previous score breakdown for the snake.
+        snake_length: Snake body length after shrinking.
+        initial_length: Configured starting length of snakes.
+        score_config: Scoring rules to apply.
+
+    Returns:
+        Updated SnakeScore with penalty applied and total clamped at 0.
+    """
+    return _build_score(
+        food_eaten=current.food_eaten,
+        poison_eaten=current.poison_eaten + 1,
+        streak=0,
+        max_streak=current.max_streak,
+        ticks_since_food=current.ticks_since_food + 1,
+        streak_points=current.streak_points,
+        poison_penalty=current.poison_penalty + score_config.poison_penalty,
         snake_length=snake_length,
         initial_length=initial_length,
         score_config=score_config,
@@ -164,10 +214,12 @@ def record_tick_without_food(
     )
     return _build_score(
         food_eaten=current.food_eaten,
+        poison_eaten=current.poison_eaten,
         streak=streak,
         max_streak=current.max_streak,
         ticks_since_food=ticks_since_food,
         streak_points=current.streak_points,
+        poison_penalty=current.poison_penalty,
         snake_length=snake_length,
         initial_length=initial_length,
         score_config=score_config,

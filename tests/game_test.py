@@ -9,6 +9,7 @@ from snake_game import config
 from snake_game import game
 from snake_game import main
 from snake_game import models
+from snake_game import scoring
 
 
 class _FakeRenderer:
@@ -50,6 +51,10 @@ class GameConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.GameConfig(food_count=0)
 
+    def test_negative_poison_slow_seconds_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            config.GameConfig(poison_slow_seconds=-0.5)
+
 
 class SnakeGameTest(unittest.TestCase):
     """Tests for SnakeGame simulation and loop behavior."""
@@ -68,8 +73,10 @@ class SnakeGameTest(unittest.TestCase):
         self.assertTrue(
             set(state.snake.body).isdisjoint(set(state.ai_snake.body))
         )
-        self.assertEqual(len(state.foods), 10)
-        for food in state.foods:
+        self.assertEqual(len(state.foods), 5)
+        self.assertEqual(len(state.ai_foods), 5)
+        self.assertTrue(state.foods.isdisjoint(state.ai_foods))
+        for food in state.foods | state.ai_foods:
             self.assertNotIn(food, state.snake.body)
             self.assertNotIn(food, state.ai_snake.body)
             self.assertGreaterEqual(food.x, 0)
@@ -433,7 +440,7 @@ class SnakeGameTest(unittest.TestCase):
                 board_width=8,
                 board_height=8,
                 initial_length=2,
-                food_count=1,
+                food_count=2,
             ),
             rng=random.Random(0),
         )
@@ -448,7 +455,8 @@ class SnakeGameTest(unittest.TestCase):
                 body=(models.Position(4, 4), models.Position(5, 4)),
                 direction=models.Direction.LEFT,
             ),
-            foods=frozenset({models.Position(4, 6)}),
+            foods=frozenset({models.Position(7, 7)}),
+            ai_foods=frozenset({models.Position(4, 6)}),
             score=0,
             ai_score=0,
             status=models.GameStatus.RUNNING,
@@ -464,7 +472,141 @@ class SnakeGameTest(unittest.TestCase):
         self.assertEqual(state.ai_score_details.food_points, 10)
         self.assertEqual(state.ai_score_details.length_bonus, 2)
         self.assertEqual(len(state.ai_snake.body), 3)
-        self.assertEqual(len(state.foods), 1)
+        self.assertEqual(len(state.ai_foods), 1)
+
+    def test_ai_snake_avoids_player_poison_food(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=8,
+                board_height=8,
+                initial_length=2,
+                food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        poison = models.Position(3, 4)
+        session.state = models.GameState(
+            board_width=8,
+            board_height=8,
+            snake=models.Snake(
+                body=(models.Position(0, 0), models.Position(0, 1)),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(4, 4), models.Position(5, 4)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({poison}),
+            ai_foods=frozenset({models.Position(2, 4)}),
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        assert state.ai_snake is not None
+        self.assertNotEqual(state.ai_snake.head, poison)
+        self.assertEqual(state.ai_slow_remaining, 0.0)
+        self.assertEqual(state.ai_score_details.poison_eaten, 0)
+
+    def test_player_eating_opponent_food_is_poisoned_and_slowed(self) -> None:
+        cfg = config.GameConfig(
+            board_width=10,
+            board_height=10,
+            initial_length=3,
+            tick_rate_hz=2.0,
+            food_count=2,
+            poison_slow_seconds=5.0,
+        )
+        session = game.SnakeGame(cfg, rng=random.Random(0))
+        player_score = scoring.SnakeScore(
+            food_eaten=2,
+            streak=2,
+            max_streak=2,
+            ticks_since_food=0,
+            food_points=20,
+            streak_points=5,
+            length_bonus=4,
+            total=29,
+        )
+        poison = models.Position(4, 2)
+        session.state = models.GameState(
+            board_width=10,
+            board_height=10,
+            snake=models.Snake(
+                body=(
+                    models.Position(3, 2),
+                    models.Position(2, 2),
+                    models.Position(1, 2),
+                    models.Position(0, 2),
+                    models.Position(0, 3),
+                ),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(8, 8), models.Position(9, 8)),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(0, 0)}),
+            ai_foods=frozenset({poison}),
+            score=player_score.total,
+            player_score=player_score,
+            status=models.GameStatus.RUNNING,
+        )
+
+        # Tick 0: player eats AI's food -> shrinks, loses score, slowed 5s.
+        state = session.step(dt=0.5)
+        self.assertEqual(state.snake.head, poison)
+        self.assertEqual(len(state.snake.body), 4)
+        self.assertEqual(state.player_score.poison_eaten, 1)
+        self.assertEqual(state.player_score.streak, 0)
+        self.assertEqual(state.score, 17)
+        self.assertEqual(state.player_slow_remaining, 5.0)
+        self.assertTrue(state.player_skip_next_tick)
+        self.assertEqual(len(state.ai_foods), 1)
+
+        # Over 5.0s (10 ticks at dt=0.5s), slowed player moves only 5 times.
+        moves = 0
+        prev_head = state.snake.head
+        for _ in range(10):
+            state = session.step(dt=0.5)
+            if state.snake.head != prev_head:
+                moves += 1
+                prev_head = state.snake.head
+        self.assertEqual(moves, 5)
+        self.assertEqual(state.player_slow_remaining, 0.0)
+
+        # After slowdown ends, player moves every tick again.
+        state = session.step(dt=0.5)
+        self.assertNotEqual(state.snake.head, prev_head)
+
+    def test_poison_keeps_single_segment_snake_alive(self) -> None:
+        session = game.SnakeGame(
+            config.GameConfig(
+                board_width=6,
+                board_height=6,
+                initial_length=1,
+                food_count=2,
+            ),
+            rng=random.Random(0),
+        )
+        poison = models.Position(2, 1)
+        session.state = models.GameState(
+            board_width=6,
+            board_height=6,
+            snake=models.Snake(
+                body=(models.Position(1, 1),),
+                direction=models.Direction.RIGHT,
+            ),
+            ai_snake=models.Snake(
+                body=(models.Position(5, 5),),
+                direction=models.Direction.LEFT,
+            ),
+            foods=frozenset({models.Position(0, 0)}),
+            ai_foods=frozenset({poison}),
+            status=models.GameStatus.RUNNING,
+        )
+        state = session.step()
+        self.assertEqual(len(state.snake.body), 1)
+        self.assertEqual(state.snake.head, poison)
+        self.assertEqual(state.player_slow_remaining, 5.0)
 
     def test_ai_snake_routes_around_player_snake(self) -> None:
         session = game.SnakeGame(
@@ -491,7 +633,8 @@ class SnakeGameTest(unittest.TestCase):
                 body=(models.Position(4, 4), models.Position(5, 4)),
                 direction=models.Direction.LEFT,
             ),
-            foods=frozenset({models.Position(2, 4)}),
+            foods=frozenset({models.Position(7, 7)}),
+            ai_foods=frozenset({models.Position(2, 4)}),
             status=models.GameStatus.RUNNING,
         )
         state = session.step()

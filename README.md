@@ -55,20 +55,25 @@ PYTHONPATH=src python3 -m snake_game --ascii-preview
 
 Optional CLI flags: `--width`, `--height`, `--tick-rate`, `--food-count`,
 `--points-per-food`, `--length-bonus`, `--streak-bonus`, `--streak-window`,
-`--seed`, `--ascii-preview`. By default, 10 food points (`*`) are kept on the
-map simultaneously. The snake is immortal: it automatically turns to a safe
-direction when blocked, and swaps its head and tail to continue if trapped with
-no way to turn.
+`--poison-penalty`, `--poison-slow-seconds`, `--seed`, `--ascii-preview`. By
+default, 10 food points are kept on the map simultaneously (5 `*` for you and
+5 `$` for the AI). Eating an opponent's food is poisonous: it shrinks the snake
+by 1 segment (minimum 1), deducts score, breaks streaks, and slows that snake
+2x for 5 seconds. The snakes are immortal: they automatically turn to a safe
+direction when blocked, and swap head and tail to continue if trapped with no
+way to turn.
 
 ### Score Calculation
 
 Each snake's score is tracked independently using `scoring.ScoreConfig`:
 
-- **Food points**: `points_per_food` (default `10`) per food eaten.
+- **Food points**: `points_per_food` (default `10`) per own food eaten.
 - **Length bonus**: `length_bonus_per_segment` (default `2`) per segment grown
   beyond `initial_length`.
 - **Streak bonus**: `streak_bonus * (streak - 1)` (default `5` per step) for
-  eating food again within `streak_window_ticks` (default `10`) ticks.
+  eating own food again within `streak_window_ticks` (default `10`) ticks.
+- **Poison penalty**: `-poison_penalty` (default `10`) per opponent food eaten,
+  total clamped at `0`.
 
 ### Controls
 
@@ -81,9 +86,10 @@ Each snake's score is tracked independently using `scoring.ScoreConfig`:
 
 - `^`, `v`, `<`, `>`: Your snake head facing direction
 - `o`: Your snake body segment
-- `X`: Computer snake head (hunts food automatically)
+- `*`: Your food (poison for AI)
+- `X`: Computer snake head (hunts `$` and avoids `*`)
 - `x`: Computer snake body segment
-- `*`: Food
+- `$`: Computer food (poison for you)
 - `+`, `-`, `|`: Board border
 
 Run the unit tests (stdlib `unittest`):

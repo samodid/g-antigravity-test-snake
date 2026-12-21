@@ -48,6 +48,26 @@ def _reverse_snake(snake: models.Snake) -> models.Snake:
     return models.Snake(body=reversed_body, direction=new_direction)
 
 
+def _consume_slow_tick(
+    slow_remaining: float,
+    skip_next_tick: bool,
+    elapsed: float,
+) -> tuple[bool, float, bool]:
+    """Advance poison slowdown state and report whether the snake moves.
+
+    When slowed, a snake moves on every second tick (2x slower).
+
+    Returns:
+        Tuple of (should_move, new_slow_remaining, new_skip_next_tick).
+    """
+    if slow_remaining <= 0.0:
+        return True, 0.0, False
+    new_remaining = max(0.0, slow_remaining - elapsed)
+    if skip_next_tick:
+        return False, new_remaining, False
+    return True, new_remaining, new_remaining > 0.0
+
+
 class SnakeGame:
     """Coordinates game state transitions independently of the UI.
 
@@ -73,7 +93,7 @@ class SnakeGame:
         self.state = self.reset()
 
     def reset(self) -> models.GameState:
-        """Reset the game to its initial state with player and AI snakes.
+        """Reset the game to its initial state with two snakes and split food.
 
         Returns:
             The freshly initialized game state.
@@ -106,23 +126,36 @@ class SnakeGame:
             direction=models.Direction.LEFT,
         )
 
-        self._pending_direction = None
-        foods = self._spawn_foods(
-            occupied=set(player_body) | set(ai_body),
+        player_target, ai_target = self._food_targets(has_ai=True)
+        snakes_occupied = set(player_body) | set(ai_body)
+        player_foods = self._spawn_foods(
+            occupied=snakes_occupied,
             existing_foods=frozenset(),
-            target_count=self.config.food_count,
+            target_count=player_target,
         )
+        ai_foods = self._spawn_foods(
+            occupied=snakes_occupied | player_foods,
+            existing_foods=frozenset(),
+            target_count=ai_target,
+        )
+
+        self._pending_direction = None
         self.state = models.GameState(
             board_width=self.config.board_width,
             board_height=self.config.board_height,
             snake=snake,
-            foods=foods,
+            foods=player_foods,
             score=0,
             status=models.GameStatus.READY,
             ai_snake=ai_snake,
             ai_score=0,
             player_score=scoring.SnakeScore(),
             ai_score_details=scoring.SnakeScore(),
+            ai_foods=ai_foods,
+            player_slow_remaining=0.0,
+            ai_slow_remaining=0.0,
+            player_skip_next_tick=False,
+            ai_skip_next_tick=False,
         )
         return self.state
 
@@ -150,11 +183,15 @@ class SnakeGame:
                 status=models.GameStatus.RUNNING,
             )
 
-    def step(self) -> models.GameState:
+    def step(self, *, dt: float | None = None) -> models.GameState:
         """Advance the game simulation by one tick for all active snakes.
 
+        Args:
+            dt: Elapsed time in seconds for poison slowdown timers. Defaults to
+                one configured tick interval (`1.0 / tick_rate_hz`).
+
         Returns:
-            Updated game state after movement, food, and collision checks.
+            Updated game state after movement, food, poison, and collisions.
         """
         if self.state.status in (
             models.GameStatus.GAME_OVER,
@@ -163,28 +200,60 @@ class SnakeGame:
         ):
             return self.state
 
+        elapsed = (
+            1.0 / self.config.tick_rate_hz if dt is None else max(0.0, dt)
+        )
         player = self.state.snake
         ai_snake = self.state.ai_snake
-        foods = self.state.foods
+        player_foods = self.state.foods
+        ai_foods = self.state.ai_foods
         player_score = self.state.player_score
         ai_score_details = self.state.ai_score_details
+        player_slow = self.state.player_slow_remaining
+        player_skip = self.state.player_skip_next_tick
+        ai_slow = self.state.ai_slow_remaining
+        ai_skip = self.state.ai_skip_next_tick
+
+        has_ai = ai_snake is not None
+        player_target, ai_target = self._food_targets(has_ai=has_ai)
         board_cells = self.state.board_width * self.state.board_height
 
         desired_direction = self._pending_direction or player.direction
         self._pending_direction = None
 
+        player_moves, player_slow, player_skip = _consume_slow_tick(
+            player_slow,
+            player_skip,
+            elapsed,
+        )
         ai_body = set(ai_snake.body) if ai_snake is not None else set()
-        new_player, foods, ate_food = self._advance_snake(
-            snake=player,
-            desired_direction=desired_direction,
-            foods=foods,
-            other_body=ai_body,
-        )
-        player_score = self._update_score(
-            current=player_score,
-            ate_food=ate_food,
-            snake_length=len(new_player.body),
-        )
+        new_player = player
+        ate_food = False
+        if player_moves:
+            (
+                new_player,
+                player_foods,
+                ai_foods,
+                ate_food,
+                ate_poison,
+            ) = self._advance_snake(
+                snake=player,
+                desired_direction=desired_direction,
+                own_foods=player_foods,
+                opponent_foods=ai_foods,
+                own_target=player_target,
+                opponent_target=ai_target,
+                other_body=ai_body,
+            )
+            player_score = self._update_score(
+                current=player_score,
+                ate_food=ate_food,
+                ate_poison=ate_poison,
+                snake_length=len(new_player.body),
+            )
+            if ate_poison:
+                player_slow = self.config.poison_slow_seconds
+                player_skip = player_slow > 0.0
 
         new_status = (
             models.GameStatus.WON
@@ -194,40 +263,65 @@ class SnakeGame:
 
         new_ai = ai_snake
         if ai_snake is not None and new_status is models.GameStatus.RUNNING:
-            player_body = set(new_player.body)
-            ai_desired = self._choose_ai_direction(
-                ai_snake=ai_snake,
-                foods=foods,
-                other_body=player_body,
+            ai_moves, ai_slow, ai_skip = _consume_slow_tick(
+                ai_slow,
+                ai_skip,
+                elapsed,
             )
-            new_ai, foods, ai_ate_food = self._advance_snake(
-                snake=ai_snake,
-                desired_direction=ai_desired,
-                foods=foods,
-                other_body=player_body,
-            )
-            ai_score_details = self._update_score(
-                current=ai_score_details,
-                ate_food=ai_ate_food,
-                snake_length=len(new_ai.body),
-            )
-            if (
-                ai_ate_food
-                and len(new_player.body) + len(new_ai.body) >= board_cells
-            ):
-                new_status = models.GameStatus.WON
+            if ai_moves:
+                player_body = set(new_player.body)
+                ai_desired = self._choose_ai_direction(
+                    ai_snake=ai_snake,
+                    own_foods=ai_foods,
+                    poison_foods=player_foods,
+                    other_body=player_body,
+                )
+                (
+                    new_ai,
+                    ai_foods,
+                    player_foods,
+                    ai_ate_food,
+                    ai_ate_poison,
+                ) = self._advance_snake(
+                    snake=ai_snake,
+                    desired_direction=ai_desired,
+                    own_foods=ai_foods,
+                    opponent_foods=player_foods,
+                    own_target=ai_target,
+                    opponent_target=player_target,
+                    other_body=player_body,
+                )
+                ai_score_details = self._update_score(
+                    current=ai_score_details,
+                    ate_food=ai_ate_food,
+                    ate_poison=ai_ate_poison,
+                    snake_length=len(new_ai.body),
+                )
+                if ai_ate_poison:
+                    ai_slow = self.config.poison_slow_seconds
+                    ai_skip = ai_slow > 0.0
+                if (
+                    ai_ate_food
+                    and len(new_player.body) + len(new_ai.body) >= board_cells
+                ):
+                    new_status = models.GameStatus.WON
 
         self.state = models.GameState(
             board_width=self.state.board_width,
             board_height=self.state.board_height,
             snake=new_player,
-            foods=foods,
+            foods=player_foods,
             score=player_score.total,
             status=new_status,
             ai_snake=new_ai,
             ai_score=ai_score_details.total,
             player_score=player_score,
             ai_score_details=ai_score_details,
+            ai_foods=ai_foods,
+            player_slow_remaining=player_slow,
+            ai_slow_remaining=ai_slow,
+            player_skip_next_tick=player_skip,
+            ai_skip_next_tick=ai_skip,
         )
         return self.state
 
@@ -244,7 +338,8 @@ class SnakeGame:
             max_ticks: Optional cap on loop iterations (useful for tests).
         """
         tick_interval = 1.0 / self.config.tick_rate_hz
-        next_tick = time.monotonic() + tick_interval
+        last_tick = time.monotonic()
+        next_tick = last_tick + tick_interval
         ticks = 0
 
         try:
@@ -260,11 +355,14 @@ class SnakeGame:
                 elif event.direction is not None:
                     self.set_direction(event.direction)
 
+                now = time.monotonic()
+                dt = now - last_tick
+                last_tick = now
                 if self.state.status in (
                     models.GameStatus.READY,
                     models.GameStatus.RUNNING,
                 ):
-                    self.step()
+                    self.step(dt=dt)
 
                 ui.render(self.state)
                 ticks += 1
@@ -279,16 +377,30 @@ class SnakeGame:
         finally:
             ui.close()
 
+    def _food_targets(self, *, has_ai: bool) -> tuple[int, int]:
+        """Return target (player_food_count, ai_food_count) on the board."""
+        if not has_ai:
+            return self.config.food_count, 0
+        return (self.config.food_count + 1) // 2, self.config.food_count // 2
+
     def _update_score(
         self,
         current: scoring.SnakeScore,
         *,
         ate_food: bool,
+        ate_poison: bool,
         snake_length: int,
     ) -> scoring.SnakeScore:
-        """Compute a snake's updated score after a single simulation tick."""
+        """Compute a snake's updated score after a single move."""
         if ate_food:
             return scoring.record_food_eaten(
+                current,
+                snake_length=snake_length,
+                initial_length=self.config.initial_length,
+                score_config=self.config.scoring,
+            )
+        if ate_poison:
+            return scoring.record_poison_eaten(
                 current,
                 snake_length=snake_length,
                 initial_length=self.config.initial_length,
@@ -305,14 +417,23 @@ class SnakeGame:
         self,
         snake: models.Snake,
         desired_direction: models.Direction,
-        foods: frozenset[models.Position],
+        own_foods: frozenset[models.Position],
+        opponent_foods: frozenset[models.Position],
+        own_target: int,
+        opponent_target: int,
         other_body: set[models.Position],
-    ) -> tuple[models.Snake, frozenset[models.Position], bool]:
-        """Advance one snake using immortal auto-turn and head/tail swap."""
+    ) -> tuple[
+        models.Snake,
+        frozenset[models.Position],
+        frozenset[models.Position],
+        bool,
+        bool,
+    ]:
+        """Advance one snake with auto-turn, head/tail swap, and poison."""
         next_direction = self._resolve_direction(
             desired=desired_direction,
             snake=snake,
-            foods=foods,
+            own_foods=own_foods,
             other_body=other_body,
         )
         if next_direction is None:
@@ -320,38 +441,54 @@ class SnakeGame:
             next_direction = self._resolve_direction(
                 desired=snake.direction,
                 snake=snake,
-                foods=foods,
+                own_foods=own_foods,
                 other_body=other_body,
             )
             if next_direction is None:
-                return snake, foods, False
+                return snake, own_foods, opponent_foods, False, False
 
         new_head = snake.head.moved(next_direction)
-        ate_food = new_head in foods
-        if ate_food:
+        ate_own = new_head in own_foods
+        ate_poison = (not ate_own) and (new_head in opponent_foods)
+        new_own_foods = own_foods
+        new_opponent_foods = opponent_foods
+
+        if ate_own:
             new_body = (new_head, *snake.body)
-            new_foods = self._spawn_foods(
-                occupied=set(new_body) | other_body,
-                existing_foods=foods - {new_head},
-                target_count=self.config.food_count,
+            new_own_foods = self._spawn_foods(
+                occupied=set(new_body) | other_body | opponent_foods,
+                existing_foods=own_foods - {new_head},
+                target_count=own_target,
+            )
+        elif ate_poison:
+            if len(snake.body) >= 2:
+                new_body = (new_head, *snake.body[:-2])
+            else:
+                new_body = (new_head,)
+            new_opponent_foods = self._spawn_foods(
+                occupied=set(new_body) | other_body | own_foods,
+                existing_foods=opponent_foods - {new_head},
+                target_count=opponent_target,
             )
         else:
             new_body = (new_head, *snake.body[:-1])
-            new_foods = foods
 
         return (
             models.Snake(body=new_body, direction=next_direction),
-            new_foods,
-            ate_food,
+            new_own_foods,
+            new_opponent_foods,
+            ate_own,
+            ate_poison,
         )
 
     def _choose_ai_direction(
         self,
         ai_snake: models.Snake,
-        foods: frozenset[models.Position],
+        own_foods: frozenset[models.Position],
+        poison_foods: frozenset[models.Position],
         other_body: set[models.Position],
     ) -> models.Direction:
-        """Choose the AI snake's next direction to hunt the nearest food."""
+        """Choose the AI snake's next direction to hunt only its own food."""
         ordered_dirs = (
             ai_snake.direction,
             *_turn_candidates(ai_snake.direction),
@@ -359,26 +496,37 @@ class SnakeGame:
         safe_dirs = [
             direction
             for direction in ordered_dirs
-            if self._is_safe_move(direction, ai_snake, foods, other_body)
+            if self._is_safe_move(direction, ai_snake, own_foods, other_body)
         ]
-        if not safe_dirs or not foods:
+        if not safe_dirs:
             return ai_snake.direction
 
-        bfs_dir = self._bfs_direction_to_food(
-            ai_snake=ai_snake,
-            foods=foods,
-            other_body=other_body,
-            ordered_dirs=ordered_dirs,
-            safe_dirs=safe_dirs,
-        )
-        if bfs_dir is not None:
-            return bfs_dir
+        clean_dirs = [
+            direction
+            for direction in safe_dirs
+            if ai_snake.head.moved(direction) not in poison_foods
+        ]
+        preferred_dirs = clean_dirs or safe_dirs
+        if not own_foods:
+            return preferred_dirs[0]
+
+        if clean_dirs:
+            bfs_dir = self._bfs_direction_to_food(
+                ai_snake=ai_snake,
+                foods=own_foods,
+                poison_foods=poison_foods,
+                other_body=other_body,
+                ordered_dirs=ordered_dirs,
+                safe_dirs=clean_dirs,
+            )
+            if bfs_dir is not None:
+                return bfs_dir
 
         return min(
-            safe_dirs,
+            preferred_dirs,
             key=lambda d: self._nearest_food_distance(
                 ai_snake.head.moved(d),
-                foods,
+                own_foods,
             ),
         )
 
@@ -386,12 +534,13 @@ class SnakeGame:
         self,
         ai_snake: models.Snake,
         foods: frozenset[models.Position],
+        poison_foods: frozenset[models.Position],
         other_body: set[models.Position],
         ordered_dirs: tuple[models.Direction, ...],
         safe_dirs: list[models.Direction],
     ) -> models.Direction | None:
-        """Return the first step of a shortest safe path to any food point."""
-        blocked = other_body | set(ai_snake.body[:-1])
+        """Return first step of a shortest safe, poison-free path to food."""
+        blocked = other_body | set(ai_snake.body[:-1]) | poison_foods
         visited = {ai_snake.head}
         queue: collections.deque[tuple[models.Position, models.Direction]] = (
             collections.deque()
@@ -435,13 +584,13 @@ class SnakeGame:
         self,
         desired: models.Direction,
         snake: models.Snake,
-        foods: frozenset[models.Position],
+        own_foods: frozenset[models.Position],
         other_body: set[models.Position],
     ) -> models.Direction | None:
         """Return a safe direction, turning away from walls or snakes."""
         candidates = (desired, *_turn_candidates(desired))
         for candidate in candidates:
-            if self._is_safe_move(candidate, snake, foods, other_body):
+            if self._is_safe_move(candidate, snake, own_foods, other_body):
                 return candidate
         return None
 
@@ -449,14 +598,14 @@ class SnakeGame:
         self,
         direction: models.Direction,
         snake: models.Snake,
-        foods: frozenset[models.Position],
+        own_foods: frozenset[models.Position],
         other_body: set[models.Position],
     ) -> bool:
         """Return whether moving one step in `direction` avoids collisions."""
         new_head = snake.head.moved(direction)
         if not self._in_bounds(new_head) or new_head in other_body:
             return False
-        ate_food = new_head in foods
+        ate_food = new_head in own_foods
         collision_body = snake.body if ate_food else snake.body[:-1]
         return new_head not in collision_body
 
@@ -469,7 +618,7 @@ class SnakeGame:
 
     def _spawn_foods(
         self,
-        occupied: set[models.Position],
+        occupied: set[models.Position] | frozenset[models.Position],
         existing_foods: frozenset[models.Position],
         target_count: int,
     ) -> frozenset[models.Position]:

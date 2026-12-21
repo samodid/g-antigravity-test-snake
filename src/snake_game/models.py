@@ -94,13 +94,18 @@ class GameState:
         board_width: Number of columns on the board.
         board_height: Number of rows on the board.
         snake: Current player snake state.
-        foods: Set of active food positions currently on the board.
+        foods: Active food positions belonging to the player snake.
         score: Current player total score.
         status: Lifecycle status of the game.
         ai_snake: Optional computer-controlled snake state.
         ai_score: Current computer snake total score.
         player_score: Detailed score breakdown for the player snake.
         ai_score_details: Detailed score breakdown for the computer snake.
+        ai_foods: Active food positions belonging to the computer snake.
+        player_slow_remaining: Remaining poison slowdown seconds for player.
+        ai_slow_remaining: Remaining poison slowdown seconds for computer.
+        player_skip_next_tick: Whether player skips the next move while slowed.
+        ai_skip_next_tick: Whether computer skips the next move while slowed.
     """
 
     board_width: int
@@ -117,6 +122,11 @@ class GameState:
     ai_score_details: scoring.SnakeScore = dataclasses.field(
         default_factory=scoring.SnakeScore
     )
+    ai_foods: frozenset[Position] = dataclasses.field(default_factory=frozenset)
+    player_slow_remaining: float = 0.0
+    ai_slow_remaining: float = 0.0
+    player_skip_next_tick: bool = False
+    ai_skip_next_tick: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

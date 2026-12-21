@@ -9,6 +9,7 @@ DEFAULT_BOARD_HEIGHT = 15
 DEFAULT_INITIAL_LENGTH = 3
 DEFAULT_TICK_RATE_HZ = 8.0
 DEFAULT_FOOD_COUNT = 10
+DEFAULT_POISON_SLOW_SECONDS = 5.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -20,7 +21,10 @@ class GameConfig:
         board_height: Number of playable rows on the board.
         initial_length: Starting number of segments in the snake body.
         tick_rate_hz: Simulation updates per second.
-        food_count: Target number of food points kept on the board at once.
+        food_count: Target total number of food points on the board (split
+            between player and AI snakes when both are active).
+        poison_slow_seconds: Duration a snake moves at half speed after eating
+            an opponent's food point.
         scoring: Score calculation rules applied independently to each snake.
     """
 
@@ -29,6 +33,7 @@ class GameConfig:
     initial_length: int = DEFAULT_INITIAL_LENGTH
     tick_rate_hz: float = DEFAULT_TICK_RATE_HZ
     food_count: int = DEFAULT_FOOD_COUNT
+    poison_slow_seconds: float = DEFAULT_POISON_SLOW_SECONDS
     scoring: scoring.ScoreConfig = dataclasses.field(
         default_factory=scoring.ScoreConfig
     )
@@ -37,7 +42,7 @@ class GameConfig:
         """Validate configuration invariants.
 
         Raises:
-            ValueError: If any dimension, length, rate, or food count is
+            ValueError: If any dimension, length, rate, count, or duration is
                 invalid.
         """
         if self.board_width < 4 or self.board_height < 4:
@@ -50,3 +55,5 @@ class GameConfig:
             raise ValueError("tick_rate_hz must be positive.")
         if self.food_count < 1:
             raise ValueError("food_count must be at least 1.")
+        if self.poison_slow_seconds < 0:
+            raise ValueError("poison_slow_seconds cannot be negative.")

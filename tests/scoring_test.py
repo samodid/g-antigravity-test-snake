@@ -17,6 +17,8 @@ class ScoreConfigTest(unittest.TestCase):
             scoring.ScoreConfig(streak_bonus=-1)
         with self.assertRaises(ValueError):
             scoring.ScoreConfig(streak_window_ticks=0)
+        with self.assertRaises(ValueError):
+            scoring.ScoreConfig(poison_penalty=-1)
 
 
 class ScoringCalculationTest(unittest.TestCase):
@@ -119,6 +121,35 @@ class ScoringCalculationTest(unittest.TestCase):
         self.assertEqual(score.streak, 1)
         self.assertEqual(score.streak_points, 5)
         self.assertEqual(score.total, 35)
+
+    def test_poison_reduces_score_breaks_streak_and_clamps_zero(self) -> None:
+        cfg = scoring.ScoreConfig(
+            points_per_food=10,
+            length_bonus_per_segment=2,
+            streak_bonus=5,
+            streak_window_ticks=5,
+            poison_penalty=10,
+        )
+        score = scoring.record_food_eaten(
+            scoring.SnakeScore(),
+            snake_length=4,
+            initial_length=3,
+            score_config=cfg,
+        )
+        self.assertEqual(score.total, 12)
+        self.assertEqual(score.streak, 1)
+
+        poisoned = scoring.record_poison_eaten(
+            score,
+            snake_length=3,
+            initial_length=3,
+            score_config=cfg,
+        )
+        self.assertEqual(poisoned.poison_eaten, 1)
+        self.assertEqual(poisoned.poison_penalty, 10)
+        self.assertEqual(poisoned.streak, 0)
+        self.assertEqual(poisoned.length_bonus, 0)
+        self.assertEqual(poisoned.total, 0)
 
     def test_leader_label(self) -> None:
         self.assertEqual(scoring.leader_label(10, 5), "You lead")

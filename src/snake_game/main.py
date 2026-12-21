@@ -69,6 +69,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ticks allowed between foods for streaks (default: %(default)s).",
     )
     parser.add_argument(
+        "--poison-penalty",
+        type=int,
+        default=scoring.DEFAULT_POISON_PENALTY,
+        help="Points lost per opponent food eaten (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--poison-slow-seconds",
+        type=float,
+        default=config.DEFAULT_POISON_SLOW_SECONDS,
+        help="Seconds slowed 2x after eating poison (default: %(default)s).",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=None,
@@ -98,12 +110,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             length_bonus_per_segment=args.length_bonus,
             streak_bonus=args.streak_bonus,
             streak_window_ticks=args.streak_window,
+            poison_penalty=args.poison_penalty,
         )
         game_config = config.GameConfig(
             board_width=args.width,
             board_height=args.height,
             tick_rate_hz=args.tick_rate,
             food_count=args.food_count,
+            poison_slow_seconds=args.poison_slow_seconds,
             scoring=score_config,
         )
     except ValueError as exc:
